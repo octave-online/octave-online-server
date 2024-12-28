@@ -102,8 +102,12 @@ RUN cd back-octave && make && make install
 #	hg import ../back-octave/oo-changesets/422-de16dd99ab0e.hg.txt
 
 ### 8.4 (based on 78c13a2594f3) ###
+# RUN cd octave && \
+#	hg import ../back-octave/oo-changesets/430-d2250ae9bddd.hg.patch
+
+### 9.3 (based on 5854a65df8f5) ###
 RUN cd octave && \
-	hg import ../back-octave/oo-changesets/430-d2250ae9bddd.hg.patch
+	hg import ../back-octave/oo-changesets/450-814cb079e057.hg.patch
 
 # Re-build with patches
 RUN cd octave/.build && make -j8
