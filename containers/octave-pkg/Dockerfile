@@ -44,25 +44,25 @@ RUN yum install -y \
 
 # EL 9:
 RUN yum install -y compat-ffmpeg4-devel;
-RUN pip3 install sympy==1.11.1
+RUN pip3 install sympy==1.13.3
 
 ARG PKG_BASE_URL=https://downloads.sourceforge.net/project/octave/Octave%20Forge%20Packages/Individual%20Package%20Releases
 
 RUN mkdir pkg-downloads
 
-RUN cd pkg-downloads && wget https://github.com/apjanke/octave-tablicious/releases/download/v0.3.7/tablicious-0.3.7.tar.gz && \
-	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install tablicious-0.3.7.tar.gz;"
+RUN cd pkg-downloads && wget https://github.com/apjanke/octave-tablicious/releases/download/v0.4.4/tablicious-0.4.4.tar.gz && \
+	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install tablicious-0.4.4.tar.gz;"
 
-RUN cd pkg-downloads && wget $PKG_BASE_URL/symbolic-3.1.1.tar.gz && \
-	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install symbolic-3.1.1.tar.gz;"
+RUN cd pkg-downloads && wget $PKG_BASE_URL/symbolic-3.2.1.tar.gz && \
+	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install symbolic-3.2.1.tar.gz;"
 
-RUN cd pkg-downloads && wget https://github.com/gnu-octave/pkg-control/releases/download/control-3.6.1/control-3.6.1.tar.gz && \
-	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install control-3.6.1.tar.gz;"
+RUN cd pkg-downloads && wget https://github.com/gnu-octave/pkg-control/releases/download/control-4.1.0/control-4.1.0.tar.gz && \
+	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install control-4.1.0.tar.gz;"
 
 # NOTE: There is an open Merge Request to fix a variables issue in signal-1.4.5
 # https://sourceforge.net/p/octave/signal/merge-requests/4/
-RUN cd pkg-downloads && wget $PKG_BASE_URL/signal-1.4.4.tar.gz && \
-	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install signal-1.4.4.tar.gz;"
+RUN cd pkg-downloads && wget $PKG_BASE_URL/signal-1.4.6.tar.gz && \
+	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install signal-1.4.6.tar.gz;"
 
 RUN cd pkg-downloads && wget $PKG_BASE_URL/communications-1.2.6.tar.gz && \
 	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install communications-1.2.6.tar.gz;"
@@ -73,8 +73,8 @@ RUN cd pkg-downloads && wget $PKG_BASE_URL/struct-1.0.18.tar.gz && \
 RUN cd pkg-downloads && wget $PKG_BASE_URL/io-2.6.4.tar.gz && \
 	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install io-2.6.4.tar.gz;"
 
-RUN cd pkg-downloads && wget -O statistics-1.6.0.tar.gz https://github.com/gnu-octave/statistics/archive/refs/tags/release-1.6.0.tar.gz && \
-	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install statistics-1.6.0.tar.gz;"
+RUN cd pkg-downloads && wget -O statistics-1.7.0.tar.gz https://github.com/gnu-octave/statistics/archive/refs/tags/release-1.7.0.tar.gz && \
+	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install statistics-1.7.0.tar.gz;"
 
 RUN cd pkg-downloads && wget $PKG_BASE_URL/optim-1.6.2.tar.gz && \
 	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install optim-1.6.2.tar.gz;"
@@ -85,21 +85,21 @@ RUN cd pkg-downloads && wget $PKG_BASE_URL/image-2.14.0.tar.gz && \
 RUN cd pkg-downloads && wget $PKG_BASE_URL/general-2.1.3.tar.gz && \
 	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install general-2.1.3.tar.gz;"
 
-RUN cd pkg-downloads && wget $PKG_BASE_URL/matgeom-1.2.3.tar.gz && \
-	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install matgeom-1.2.3.tar.gz;"
+RUN cd pkg-downloads && wget $PKG_BASE_URL/matgeom-1.2.4.tar.gz && \
+	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install matgeom-1.2.4.tar.gz;"
 
 RUN cd pkg-downloads && wget $PKG_BASE_URL/linear-algebra-2.2.3.tar.gz && \
 	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install linear-algebra-2.2.3.tar.gz;"
 
-# RUN cd pkg-downloads && wget $PKG_BASE_URL/geometry-4.0.0.tar.gz && \
-# 	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install geometry-4.0.0.tar.gz;"
+RUN cd pkg-downloads && wget $PKG_BASE_URL/geometry-4.1.0.tar.gz && \
+	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install geometry-4.1.0.tar.gz;"
 
 # NOTE: The geometry package has a compile error with modern GCC:
 # https://sourceforge.net/p/octave/geometry/ci/04965cda30b5f9e51774194c67879e7336df1710/
-RUN cd pkg-downloads && \
-	hg clone -r 04965c http://hg.code.sf.net/p/octave/geometry && \
-	(cd geometry && hg archive geometry.tar.gz) && \
-	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install geometry/geometry.tar.gz;"
+# RUN cd pkg-downloads && \
+#	hg clone -r 04965c http://hg.code.sf.net/p/octave/geometry && \
+#	(cd geometry && hg archive geometry.tar.gz) && \
+#	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install geometry/geometry.tar.gz;"
 
 RUN cd pkg-downloads && wget $PKG_BASE_URL/data-smoothing-1.3.0.tar.gz && \
 	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install data-smoothing-1.3.0.tar.gz;"
@@ -111,8 +111,8 @@ RUN cd pkg-downloads && wget $PKG_BASE_URL/nan-3.7.0.tar.gz && \
 RUN cd pkg-downloads && wget $PKG_BASE_URL/tsa-4.6.3.tar.gz && \
 	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install tsa-4.6.3.tar.gz;"
 
-RUN cd pkg-downloads && wget $PKG_BASE_URL/miscellaneous-1.3.0.tar.gz && \
-	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install miscellaneous-1.3.0.tar.gz;"
+RUN cd pkg-downloads && wget $PKG_BASE_URL/miscellaneous-1.3.1.tar.gz && \
+	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install miscellaneous-1.3.1.tar.gz;"
 
 RUN cd pkg-downloads && wget $PKG_BASE_URL/interval-3.2.1.tar.gz && \
 	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install interval-3.2.1.tar.gz;"
@@ -124,8 +124,9 @@ RUN cd pkg-downloads && wget https://github.com/stk-kriging/stk/releases/downloa
 RUN cd pkg-downloads && wget $PKG_BASE_URL/mapping-1.4.2.tar.gz && \
 	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install mapping-1.4.2.tar.gz;"
 
-RUN cd pkg-downloads && wget $PKG_BASE_URL/financial-0.5.3.tar.gz && \
-	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install financial-0.5.3.tar.gz;"
+# TEMPORARILY disable the financial package since it is broken in Octave 9
+# RUN cd pkg-downloads && wget $PKG_BASE_URL/financial-0.5.3.tar.gz && \
+#	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install financial-0.5.3.tar.gz;"
 
 RUN cd pkg-downloads && wget https://github.com/ltfat/ltfat/releases/download/v2.6.0/ltfat-2.6.0-of.tar.gz && \
 	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install ltfat-2.6.0-of.tar.gz;"
@@ -142,8 +143,8 @@ RUN cd pkg-downloads && wget https://github.com/ltfat/ltfat/releases/download/v2
 RUN cd pkg-downloads && wget https://github.com/Andy1978/octave-video/releases/download/2.1.1/video-2.1.1.tar.gz && \
 	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install video-2.1.1.tar.gz;"
 
-RUN cd pkg-downloads && wget $PKG_BASE_URL/netcdf-1.0.17.tar.gz && \
-	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install netcdf-1.0.17.tar.gz;"
+RUN cd pkg-downloads && wget $PKG_BASE_URL/netcdf-1.0.18.tar.gz && \
+	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install netcdf-1.0.18.tar.gz;"
 
 RUN cd pkg-downloads && wget $PKG_BASE_URL/dataframe-1.2.0.tar.gz && \
 	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install dataframe-1.2.0.tar.gz;"
@@ -151,8 +152,14 @@ RUN cd pkg-downloads && wget $PKG_BASE_URL/dataframe-1.2.0.tar.gz && \
 RUN cd pkg-downloads && wget $PKG_BASE_URL/mvn-1.1.0.tar.gz && \
 	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install mvn-1.1.0.tar.gz;"
 
-RUN cd pkg-downloads && wget $PKG_BASE_URL/fuzzy-logic-toolkit-0.4.6.tar.gz && \
-	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install fuzzy-logic-toolkit-0.4.6.tar.gz;"
+RUN cd pkg-downloads && wget https://github.com/lmarkowsky/fuzzy-logic-toolkit/archive/refs/tags/0.6.1.tar.gz -o fuzzy-logic-toolkit-0.6.1.tar.gz && \
+	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install fuzzy-logic-toolkit-0.6.1.tar.gz;"
+
+RUN cd pkg-downloads && wget https://github.com/PREDICT-EPFL/piqp/releases/download/v0.4.1/piqp-octave.tar.gz && \
+	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install piqp-octave.tar.gz;"
+
+RUN cd pkg-downloads && wget https://github.com/ONSAS/ONSAS.m/archive/refs/tags/v0.2.5.tar.gz -o onsas-0.2.5.tar.gz && \
+	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install onsas-0.2.5.tar.gz;"
 
 # Policy for adding or removing packages:
 # - Add packages that garner at least 40 downloads/week
