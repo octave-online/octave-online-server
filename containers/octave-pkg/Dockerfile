@@ -152,13 +152,13 @@ RUN cd pkg-downloads && wget $PKG_BASE_URL/dataframe-1.2.0.tar.gz && \
 RUN cd pkg-downloads && wget $PKG_BASE_URL/mvn-1.1.0.tar.gz && \
 	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install mvn-1.1.0.tar.gz;"
 
-RUN cd pkg-downloads && wget https://github.com/lmarkowsky/fuzzy-logic-toolkit/archive/refs/tags/0.6.1.tar.gz -o fuzzy-logic-toolkit-0.6.1.tar.gz && \
+RUN cd pkg-downloads && wget https://github.com/lmarkowsky/fuzzy-logic-toolkit/archive/refs/tags/0.6.1.tar.gz -O fuzzy-logic-toolkit-0.6.1.tar.gz && \
 	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install fuzzy-logic-toolkit-0.6.1.tar.gz;"
 
 RUN cd pkg-downloads && wget https://github.com/PREDICT-EPFL/piqp/releases/download/v0.4.1/piqp-octave.tar.gz && \
 	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install piqp-octave.tar.gz;"
 
-RUN cd pkg-downloads && wget https://github.com/ONSAS/ONSAS.m/archive/refs/tags/v0.2.5.tar.gz -o onsas-0.2.5.tar.gz && \
+RUN cd pkg-downloads && wget https://github.com/ONSAS/ONSAS.m/archive/refs/tags/v0.2.5.tar.gz -O onsas-0.2.5.tar.gz && \
 	LC_ALL=C /usr/local/bin/octave -q --eval "pkg install onsas-0.2.5.tar.gz;"
 
 # Policy for adding or removing packages:
