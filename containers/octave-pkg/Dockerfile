@@ -27,10 +27,10 @@ FROM $FULL_BASE_IMAGE
 # rpmfusion is required for ffmpeg
 
 # EL 8:
-# RUN dnf install -y --nogpgcheck https://download1.rpmfusion.org/free/el/rpmfusion-free-release-8.noarch.rpm
+RUN dnf install -y --nogpgcheck https://download1.rpmfusion.org/free/el/rpmfusion-free-release-8.noarch.rpm
 
 # EL 9:
-RUN dnf install -y --nogpgcheck https://download1.rpmfusion.org/free/el/rpmfusion-free-release-9.noarch.rpm
+# RUN dnf install -y --nogpgcheck https://download1.rpmfusion.org/free/el/rpmfusion-free-release-9.noarch.rpm
 
 RUN yum install -y \
 	units \
@@ -45,12 +45,12 @@ RUN yum install -y \
 	python3-pip
 
 # EL 8:
-# RUN yum install -y ffmpeg-devel
-# RUN pip3 install sympy==1.9
+RUN yum install -y ffmpeg-devel
+RUN pip3 install sympy==1.9
 
 # EL 9:
-RUN yum install -y compat-ffmpeg4-devel;
-RUN pip3 install sympy==1.13.3
+# RUN yum install -y compat-ffmpeg4-devel;
+# RUN pip3 install sympy==1.13.3
 
 ARG PKG_BASE_URL=https://downloads.sourceforge.net/project/octave/Octave%20Forge%20Packages/Individual%20Package%20Releases
 
