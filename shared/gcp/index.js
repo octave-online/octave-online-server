@@ -21,12 +21,18 @@
 "use strict";
 
 const path = require("path");
+const util = require("util");
 
 const Compute = require("@google-cloud/compute");
 const { Storage } = require("@google-cloud/storage");
+const { ErrorReporting } = require("@google-cloud/error-reporting");
+const { Logging } = require("@google-cloud/logging");
+const { Monitoring } = require("@google-cloud/logging");
 const gcpMetadata = require("gcp-metadata");
 
-const { config, gitarchive } = require("@oo/shared");
+const { config, gitarchive, logger } = require("@oo/shared");
+
+const log = logger("gcp");
 
 ///// Compute /////
 
@@ -173,6 +179,124 @@ async function restoreRepoFromCloudStorage(log, tld, name, bucketName, bucketPat
 	log("Zip file downloaded: # of bytes:", fileContents.length);
 	const branchName = path.basename(bucketPath).replace(/:/g, "");
 	await gitarchive.restoreRepoFromZipFile(log, tld, name, branchName, fileContents);
+}
+
+///// Error Reporting /////
+
+let _errorClient = null;
+
+function getErrorClient() {
+	if (!_errorClient) {
+		if (config.gcp.credentials) {
+			_errorClient = new ErrorReporting({
+				projectId: config.gcp.credentials.project_id,
+				credentials: config.gcp.credentials
+			});
+		} else {
+			_errorClient = new ErrorReporting();
+		}
+	}
+	return _errorClient;
+}
+
+function reportError(label, message) {
+	let client = getErrorClient();
+	const errorEvent = client
+		.event()
+		.setMessage(message)
+		.setUser(label);
+	client.report(errorEvent);
+}
+
+///// Logging /////
+
+let _loggingClient = null;
+
+function getLoggingClient() {
+	if (!_loggingClient) {
+		if (config.gcp.credentials) {
+			_loggingClient = new Logging({
+				projectId: config.gcp.credentials.project_id,
+				credentials: config.gcp.credentials
+			});
+		} else {
+			_loggingClient = new Logging();
+		}
+	}
+	return _loggingClient;
+}
+
+function writeLog(level, label, args) {
+	if (label.indexOf(":minor") !== -1) {
+		return;
+	}
+
+	const client = getLoggingClient();
+	const message = util.format(...args);
+	const data = { label, message, objects: args };
+	const entry = client.entry(data);
+	client[level](entry);
+
+	if (level === "error") {
+		reportError(label, label + " " + message);
+	}
+}
+
+///// Monitoring /////
+
+let _monitoringClient = null;
+
+function getMonitoringClient() {
+	if (!_monitoringClient) {
+		if (config.gcp.credentials) {
+			_monitoringClient = new Monitoring({
+				projectId: config.gcp.credentials.project_id,
+				credentials: config.gcp.credentials
+			});
+		} else {
+			_monitoringClient = new Monitoring();
+		}
+	}
+	return _monitoringClient;
+}
+
+async function writeMetric(metricName, value, labels) {
+	// Prepares an individual data point
+	const dataPoint = {
+		interval: {
+			endTime: {
+				seconds: Date.now() / 1000,
+			},
+		},
+		value: {
+			doubleValue: value,
+		},
+	};
+
+	// Prepares the time series request
+	const request = {
+		name: client.projectPath(config.gcp.project_id),
+		timeSeries: [
+			{
+				// Ties the data point to a custom metric
+				metric: {
+					type: config.gcp.metric_prefix + metricName,
+					labels,
+				},
+				resource: {
+					type: "global",
+					labels: {
+						project_id: config.gcp.project_id,
+					},
+				},
+				points: [dataPoint],
+			},
+		],
+	};
+
+	// Writes time series data
+	const [result] = await monitoringClient.createTimeSeries(request);
+	return result;
 }
 
 
