@@ -23,18 +23,41 @@
 const lynx = require("lynx");
 
 const config = require("./config");
+const getHostname = require("./hostname");
+const log = require("./logger")("metrics");
 
-let _client = null;
-
-function getClient() {
-	if (!_client) {
-		_client = new lynx(config.statsd.hostname, config.statsd.port);
+let shared_gcp;
+let writeGoogleMetric = function(...args) {
+	if (shared_gcp === undefined) {
+		try {
+			shared_gcp = require("@oo/shared_gcp");
+			debugLogger("oo:logger").info("GCP monitoring enabled");
+		} catch(e) {
+			shared_gcp = null;
+			debugLogger("oo:logger").info("GCP monitoring disabled:", e);
+		}
 	}
-	return _client;
+	if (!shared_gcp) {
+		return;
+	}
+	return shared_gcp.writeMetric(...args);
+};
+
+let _statsdClient = null;
+function getStatsdClient() {
+	if (!_statsdClient && config.statsd.enabled) {
+		_statsdClient = new lynx(config.statsd.hostname, config.statsd.port);
+	}
+	return _statsdClient;
 }
 
 module.exports = {
 	gauge: function(id, value) {
-		return getClient().gauge(id, value);
+		getStatsdClient().gauge(id, value);
+		writeGoogleMetric(id, value, {
+			hostname: getHostname(),
+		})
+		.then(log.trace)
+		.catch(log.error);
 	}
 };
