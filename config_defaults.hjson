@@ -148,12 +148,17 @@ gcp: {
 	# 	...
 	# }
 	credentials: false
-	# Zone for compute API calls
+	# Project metadata for API calls
 	zone: us-central1-f
+	project_id: xxxxxxxxx
+	# Metric reporting configs
+	metric_prefix: custom.googleapis.com/
 	# Managed Instance Group (MIG) autoscaler configurations
 	instance_group_name: xxxxxxxxx
 	instance_group_removal_method: abandon
 	health_check_port: 3030
+	# Metric reporting
+
 	# Cloud Storage Bucket for artifacts used for i18next locales; see cloudbuild.yaml in https://github.com/octave-online/oos-translations
 	artifacts_bucket: artifacts.PROJECT_ID.appspot.com
   i18next_locales_tar_gz: objects/oos-translations/i18next_locales.tar.gz
@@ -167,6 +172,7 @@ gcp: {
 
 # StatsD connection info
 statsd: {
+	enabled: false
 	hostname: localhost
 	port: 8125
 }
