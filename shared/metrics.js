@@ -31,33 +31,42 @@ let writeGoogleMetric = function(...args) {
 	if (shared_gcp === undefined) {
 		try {
 			shared_gcp = require("@oo/shared_gcp");
-			debugLogger("oo:logger").info("GCP monitoring enabled");
+			log.info("GCP monitoring enabled");
 		} catch(e) {
 			shared_gcp = null;
-			debugLogger("oo:logger").info("GCP monitoring disabled:", e);
+			log.info("GCP monitoring disabled:", e);
 		}
 	}
 	if (!shared_gcp) {
 		return;
 	}
-	return shared_gcp.writeMetric(...args);
+	shared_gcp.writeMetric(...args)
+		.then(log.trace)
+		.catch(log.error);
 };
 
-let _statsdClient = null;
-function getStatsdClient() {
-	if (!_statsdClient && config.statsd.enabled) {
-		_statsdClient = new lynx(config.statsd.hostname, config.statsd.port);
+let _statsdClient;
+function writeStatsdGauge(...args) {
+	if (_statsdClient === undefined) {
+		if (config.statsd.enabled) {
+			_statsdClient = new lynx(config.statsd.hostname, config.statsd.port);
+			log.info("Statsd monitoring enabled");
+		} else {
+			_statsdClient = null;
+			log.info("Statsd monitoring disabled");
+		}
 	}
-	return _statsdClient;
+	if (!_statsdClient) {
+		return;
+	}
+	_statsdClient.gauge(...args);
 }
 
 module.exports = {
 	gauge: function(id, value) {
-		getStatsdClient().gauge(id, value);
+		writeStatsdGauge(id, value);
 		writeGoogleMetric(id, value, {
 			hostname: getHostname(),
-		})
-		.then(log.trace)
-		.catch(log.error);
+		});
 	}
 };
