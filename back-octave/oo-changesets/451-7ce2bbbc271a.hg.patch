@@ -1,0 +1,58 @@
+# HG changeset patch
+# User username = Octave Online Team <webmaster@octave-online.net>
+# Date 1735577369 28800
+#      Mon Dec 30 08:49:29 2024 -0800
+# Branch oo1
+# Node ID 7ce2bbbc271afee31a9dc68a7c447fd8d9a0b12e
+# Parent  814cb079e05797132b536e4eeb2c5a013e2e5919
+Fix merge in event-manager.h
+
+diff -r 814cb079e057 -r 7ce2bbbc271a libinterp/corefcn/event-manager.h
+--- a/libinterp/corefcn/event-manager.h	Sat Dec 28 15:20:42 2024 -0800
++++ b/libinterp/corefcn/event-manager.h	Mon Dec 30 08:49:29 2024 -0800
+@@ -465,13 +465,12 @@
+       m_instance->update_path_dialog ();
+   }
+ 
+-<<<<<<< working copy
+-  bool request_input_enabled (void)
++  bool request_input_enabled ()
+   {
+     return enabled () ? m_instance->_request_input_enabled : false;
+   }
+ 
+-  plot_destination_t plot_destination (void)
++  plot_destination_t plot_destination ()
+   {
+     return enabled () ? m_instance->_plot_destination : TERMINAL_ONLY;
+   }
+@@ -488,10 +487,7 @@
+       return false;
+   }
+ 
+-  bool show_preferences (void)
+-=======
+   bool show_preferences ()
+->>>>>>> merge rev
+   {
+     if (enabled ())
+       {
+@@ -763,17 +759,13 @@
+       m_instance->clear_history ();
+   }
+ 
+-<<<<<<< working copy
+-  void clear_screen (void)
++  void clear_screen ()
+   {
+     if (enabled ())
+       m_instance->clear_screen ();
+   }
+ 
+-  void pre_input_event (void)
+-=======
+   void pre_input_event ()
+->>>>>>> merge rev
+   {
+     if (enabled ())
+       m_instance->pre_input_event ();
