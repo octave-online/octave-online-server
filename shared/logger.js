@@ -22,7 +22,22 @@
 
 // Centralized logger definition for most OO projects.
 
-let writeStackdriverLog = function() {};
+let shared_gcp;
+let writeStackdriverLog = function(...args) {
+	if (shared_gcp === undefined) {
+		try {
+			shared_gcp = require("@oo/shared_gcp");
+			debugLogger("oo:logger").info("GCP logging enabled");
+		} catch(e) {
+			shared_gcp = null;
+			debugLogger("oo:logger").info("GCP logging disabled:", e);
+		}
+	}
+	if (!shared_gcp) {
+		return;
+	}
+	shared_gcp.writeLog(...args);
+};
 
 // Use debug-logger with all logs going to stderr
 const debugLogger = require("debug-logger").config({
@@ -35,15 +50,6 @@ const debugLogger = require("debug-logger").config({
 		error: { fd: 2 }
 	}
 });
-
-try {
-	const stackdriver = require("./stackdriver");
-	writeStackdriverLog = stackdriver.writeLog;
-	debugLogger("oo:logger").info("Note: Stackdriver logging enabled");
-} catch(err) {
-	// Don't log to stackdriver
-	debugLogger("oo:logger").info("Note: Stackdriver logging disabled");
-}
 
 process.on("unhandledRejection", (reason, promise) => {
 	debugLogger("oo:unhandledRejection").error("Unhandled Rejection at:", promise, "reason:", reason);
