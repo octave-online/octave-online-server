@@ -35,9 +35,10 @@ install-selinux-policy:
 	# yum install -y selinux-policy-devel policycoreutils-sandbox selinux-policy-sandbox
 	cd entrypoint/policy && make -f /usr/share/selinux/devel/Makefile octave_online.pp
 	semodule -i entrypoint/policy/octave_online.pp
-	restorecon -R -v /usr/local/lib/octave
-	restorecon -R -v /tmp
-	restorecon -R -v /srv/oo
+	echo "Re-labeling files with restorecon..."
+	restorecon -R /usr/local/lib/octave
+	restorecon -R /tmp
+	restorecon -R /srv/oo
 	setenforce enforcing
 	echo "For maximum security, make sure to put SELinux in enforcing mode by default in /etc/selinux/config."
 
