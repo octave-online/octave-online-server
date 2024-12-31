@@ -153,6 +153,7 @@ gcp: {
 	project_id: xxxxxxxxx
 	# Metric reporting configs
 	metric_prefix: custom.googleapis.com/
+	metric_location: global
 	# Managed Instance Group (MIG) autoscaler configurations
 	instance_group_name: xxxxxxxxx
 	instance_group_removal_method: abandon

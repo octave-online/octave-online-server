@@ -315,9 +315,10 @@ async function uploadMetrics(metricName) {
 					type: "generic_task",
 					labels: {
 						project_id: config.gcp.project_id,
-						location: "us-central1-f",
-						namespace: "x_namespace",
-						job: getHostname(),
+						location: config.gcp.metric_location,
+						namespace: getHostname(),
+						// TODO: Support "oo-front" and other services
+						job: "oo-back",
 						task_id: process.pid,
 					},
 				},
