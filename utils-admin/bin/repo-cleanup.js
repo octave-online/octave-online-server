@@ -26,7 +26,7 @@
 const config = require("@oo/shared").config;
 const db = require("../src/db");
 const debug = require("debug")("oo:repo-cleanup");
-const gcp = require("../../shared/gcp/index.js");
+const gcp = require("@oo/shared").gcp;
 const repo = require("../src/repo");
 
 const command = process.argv[2];

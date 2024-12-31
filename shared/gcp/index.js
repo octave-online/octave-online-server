@@ -30,7 +30,9 @@ const { Logging } = require("@google-cloud/logging");
 const { Monitoring } = require("@google-cloud/logging");
 const gcpMetadata = require("gcp-metadata");
 
-const { config, gitarchive, logger } = require("@oo/shared");
+const config = require("../config");
+const gitarchive = require("../gitarchive");
+const logger = require("../logger");
 
 const log = logger("gcp");
 
@@ -231,7 +233,7 @@ function writeLog(level, label, args) {
 		return;
 	}
 
-	const client = getLoggingClient();
+	const client = getLoggingClient().log("oo-projects");
 	const message = util.format(...args);
 	const data = { label, message, objects: args };
 	const entry = client.entry(data);
@@ -307,4 +309,6 @@ module.exports = {
 	uploadRepoArchive,
 	uploadRepoSnapshot,
 	restoreRepoFromCloudStorage,
+	writeLog,
+	writeMetric,
 };

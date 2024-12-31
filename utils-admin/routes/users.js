@@ -27,7 +27,7 @@ const { addAsync } = require("@awaitjs/express");
 
 const { config, logger } = require("@oo/shared");
 const db = require("../src/db");
-const gcp = require("@oo/shared_gcp");
+const gcp = require("@oo/shared").gcp;
 const repo = require("../src/repo");
 
 const router = addAsync(express.Router());

@@ -29,7 +29,7 @@ const util = require("util");
 const execFile = util.promisify(require("child_process").execFile);
 
 const gcp = require("./index");
-const { config, logger } = require("@oo/shared");
+const { config, logger } = require("../index");
 
 const log = logger("fetch_translations");
 

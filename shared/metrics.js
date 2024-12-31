@@ -29,11 +29,10 @@ const log = require("./logger")("metrics");
 let shared_gcp;
 let writeGoogleMetric = function(...args) {
 	if (shared_gcp === undefined) {
-		try {
-			shared_gcp = require("@oo/shared_gcp");
+		shared_gcp = require("./gcp/index") || null;
+		if (shared_gcp) {
 			log.info("GCP monitoring enabled");
-		} catch(e) {
-			shared_gcp = null;
+		} else {
 			log.info("GCP monitoring disabled:", e);
 		}
 	}

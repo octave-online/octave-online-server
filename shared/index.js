@@ -20,10 +20,18 @@
 
 "use strict";
 
+let gcp;
+try {
+	gcp = require("./gcp/index");
+} catch(e) {
+	console.log("Could not load GCP:", e);
+}
+
 module.exports = {
 	asyncCache: require("./async-cache"),
 	config: require("./config"),
 	config2: require("./config-helper"),
+	gcp,
 	gitarchive: require("./gitarchive"),
 	hostname: require("./hostname"),
 	JSONStreamSafe: require("./json-stream-safe"),

@@ -55,7 +55,7 @@ steps:
       (
         echo "oo npm ci: shared" &&
         cd shared &&
-        npm ci --verbose
+        npm ci --include=optional --verbose
       ) && (
         echo "oo npm ci: back-filesystem" &&
         cd back-filesystem &&
@@ -63,14 +63,6 @@ steps:
       ) && (
         echo "oo npm ci: back-master" &&
         cd back-master &&
-        npm ci --verbose
-      ) && (
-        echo "oo npm ci: shared/stackdriver" &&
-        cd shared/stackdriver &&
-        npm ci --verbose
-      ) && (
-        echo "oo npm ci: shared/gcp" &&
-        cd shared/gcp &&
         npm ci --verbose
       );
       [[ $? == 0 ]] || exit $?;  # exit if failure

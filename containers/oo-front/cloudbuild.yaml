@@ -51,7 +51,7 @@ steps:
         node -v &&
         npm -v &&
         cd shared &&
-        npm ci &&
+        npm ci --include=optional &&
         cd ../client &&
         npm ci &&
         npm run bower -- --allow-root install &&
@@ -63,9 +63,6 @@ steps:
         cd front &&
         npm ci &&
         npm run build
-      ) && (
-        cd shared/gcp &&
-        npm ci
       );
       [[ $? == 0 ]] || exit $?;  # exit if failure
 

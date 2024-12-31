@@ -27,5 +27,13 @@
   "devDependencies": {
     "@oo/shared": "file:../shared",
     "dts-gen": "^0.6.1"
+  },
+  "optionalDependencies": {
+    "@google-cloud/compute": "^4.9.0",
+    "@google-cloud/error-reporting": "^3.0.5",
+    "@google-cloud/logging": "^11.2.0",
+    "@google-cloud/monitoring": "^4.1.0",
+    "@google-cloud/storage": "^7.14.0",
+    "gcp-metadata": "^6.1.0"
   }
 }

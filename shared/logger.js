@@ -24,12 +24,11 @@
 
 let shared_gcp;
 let writeStackdriverLog = function(...args) {
-	if (shared_gcp === undefined) {
-		try {
-			shared_gcp = require("@oo/shared_gcp");
+	if (shared_gcp === undefined) {		
+		shared_gcp = require("./gcp/index") || null;
+		if (shared_gcp) {
 			debugLogger("oo:logger").info("GCP logging enabled");
-		} catch(e) {
-			shared_gcp = null;
+		} else {
 			debugLogger("oo:logger").info("GCP logging disabled:", e);
 		}
 	}
