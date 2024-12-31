@@ -27,11 +27,12 @@ const Compute = require("@google-cloud/compute");
 const { Storage } = require("@google-cloud/storage");
 const { ErrorReporting } = require("@google-cloud/error-reporting");
 const { Logging } = require("@google-cloud/logging");
-const { Monitoring } = require("@google-cloud/logging");
+const { MetricServiceClient } = require("@google-cloud/monitoring");
 const gcpMetadata = require("gcp-metadata");
 
 const config = require("../config");
 const gitarchive = require("../gitarchive");
+const getHostname = require("../hostname");
 const logger = require("../logger");
 
 const log = logger("gcp");
@@ -251,54 +252,91 @@ let _monitoringClient = null;
 function getMonitoringClient() {
 	if (!_monitoringClient) {
 		if (config.gcp.credentials) {
-			_monitoringClient = new Monitoring({
+			_monitoringClient = new MetricServiceClient({
 				projectId: config.gcp.credentials.project_id,
 				credentials: config.gcp.credentials
 			});
 		} else {
-			_monitoringClient = new Monitoring();
+			_monitoringClient = new MetricServiceClient();
 		}
 	}
 	return _monitoringClient;
 }
 
-async function writeMetric(metricName, value, labels) {
-	// Prepares an individual data point
-	const dataPoint = {
-		interval: {
-			endTime: {
-				seconds: Date.now() / 1000,
-			},
-		},
-		value: {
-			doubleValue: value,
-		},
-	};
+// "The Cloud Monitoring API requires that the end times of points written to a time series be at least 5 seconds apart."
+// <https://cloud.google.com/monitoring/quotas#custom_metrics_quotas>
+//
+// To work around this limitation, we store metrics for ~5 seconds before uploading them. If multiple metrics are in the same window, the later one is used.
+const metricStaging = {};
 
-	// Prepares the time series request
+function writeMetric(metricName, value) {
+	const currentTimestamp = new Date().valueOf();
+
+	if (!metricStaging[metricName]) {
+		metricStaging[metricName] = {
+			timestamp: 0,
+		};
+	}
+
+	metricStaging[metricName].value = value;
+
+	if (currentTimestamp - metricStaging[metricName].timestamp > 6000) {
+		// Upload the next data point in 6 seconds
+		metricStaging[metricName].timestamp = currentTimestamp;
+		setTimeout(() => {
+			writeMetricTimeoutFn(metricName);
+		}, 6000);
+	}
+}
+
+function writeMetricTimeoutFn(metricName) {
+	uploadMetrics(metricName)
+		.then((value) => {
+			log.debug("Uploaded metric:", metricName, value);
+		})
+		.catch((e) => {
+			log.error("Could not upload metric:", e);
+		});
+}
+
+async function uploadMetrics(metricName) {
+	const client = getMonitoringClient();
+	const { value, timestamp } = metricStaging[metricName];
+
 	const request = {
 		name: client.projectPath(config.gcp.project_id),
 		timeSeries: [
 			{
-				// Ties the data point to a custom metric
 				metric: {
 					type: config.gcp.metric_prefix + metricName,
-					labels,
 				},
+				// TODO: Get the correct "gce_instance" MonitoredResource
 				resource: {
-					type: "global",
+					type: "generic_task",
 					labels: {
 						project_id: config.gcp.project_id,
+						location: "us-central1-f",
+						namespace: "x_namespace",
+						job: getHostname(),
+						task_id: process.pid,
 					},
 				},
-				points: [dataPoint],
+				points: [{
+					interval: {
+						endTime: {
+							seconds: timestamp / 1000,
+						},
+					},
+					value: {
+						doubleValue: value,
+					},
+				}],
 			},
 		],
 	};
+	await client.createTimeSeries(request);
 
-	// Writes time series data
-	const [result] = await monitoringClient.createTimeSeries(request);
-	return result;
+	return value;
 }
 
 

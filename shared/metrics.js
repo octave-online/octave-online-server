@@ -39,9 +39,7 @@ let writeGoogleMetric = function(...args) {
 	if (!shared_gcp) {
 		return;
 	}
-	shared_gcp.writeMetric(...args)
-		.then(log.trace)
-		.catch(log.error);
+	shared_gcp.writeMetric(...args);
 };
 
 let _statsdClient;
@@ -64,8 +62,6 @@ function writeStatsdGauge(...args) {
 module.exports = {
 	gauge: function(id, value) {
 		writeStatsdGauge(id, value);
-		writeGoogleMetric(id, value, {
-			hostname: getHostname(),
-		});
+		writeGoogleMetric(id, value);
 	}
 };
