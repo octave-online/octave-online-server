@@ -337,7 +337,10 @@ class SessionManager extends EventEmitter {
 	}
 
 	recordMetrics() {
-		metrics.gauge("oo.online_sessions", Object.keys(this._online).length);
+		let onlineSessions = Object.keys(this._online).length;
+		let excessSessions = Math.max(0, onlineSessions - config.worker.excessThreshold);
+		metrics.gauge("oo.online_sessions", onlineSessions);
+		metrics.gauge("oo.excess_sessions", excessSessions);
 		Object.keys(this._pool).forEach((tier) => {
 			metrics.gauge(`oo.pool_sessions.${tier}`, Object.keys(this._pool[tier]).length);
 		});
