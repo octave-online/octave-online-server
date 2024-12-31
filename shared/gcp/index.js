@@ -316,9 +316,8 @@ async function uploadMetrics(metricName) {
 					labels: {
 						project_id: config.gcp.project_id,
 						location: config.gcp.metric_location,
-						namespace: getHostname(),
-						// TODO: Support "oo-front" and other services
-						job: "oo-back",
+						namespace: config.gcp.metric_namespace,
+						job: getHostname(),
 						task_id: process.pid,
 					},
 				},

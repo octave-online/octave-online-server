@@ -154,6 +154,8 @@ gcp: {
 	# Metric reporting configs
 	metric_prefix: custom.googleapis.com/
 	metric_location: global
+	# Set metric_namespace to allow filtering between prod/dev metrics
+	metric_namespace: oos-dev
 	# Managed Instance Group (MIG) autoscaler configurations
 	instance_group_name: xxxxxxxxx
 	instance_group_removal_method: abandon
