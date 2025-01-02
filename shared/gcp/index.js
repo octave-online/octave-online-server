@@ -285,12 +285,9 @@ async function getGceInstanceMonitoredResourceLabels() {
 	let zoneUri = await getMetadataUrl("instance/zone");
 	let zone = /^projects\/\d+\/zones\/(.+)$/.exec(zoneUri)[1];
 	return {
-		type: "gce_instance",
-		labels: {
-			project_id,
-			instance_id,
-			zone,
-		},
+		project_id,
+		instance_id,
+		zone,
 	};
 }
 
@@ -348,6 +345,9 @@ function writeMetric(metricName, value) {
 			writeMetricTimeoutFn(metricName);
 		}, 5500);
 	}
+
+	// Initialize the labels
+	getMonitoredResource();
 }
 
 function writeMetricTimeoutFn(metricName) {
