@@ -357,8 +357,8 @@ function writeMetric(metricName, value) {
 
 function writeMetricTimeoutFn(metricName) {
 	uploadMetrics(metricName)
-		.then((value) => {
-			log.debug("Uploaded metric:", metricName, value);
+		.then(({ value, resource }) => {
+			log.debug("Uploaded metric:", resource.type, metricName, value);
 		})
 		.catch((e) => {
 			log.error("Could not upload metric:", e);
@@ -393,7 +393,7 @@ async function uploadMetrics(metricName) {
 	};
 	await client.createTimeSeries(request);
 
-	return value;
+	return { value, resource };
 }
 
 
