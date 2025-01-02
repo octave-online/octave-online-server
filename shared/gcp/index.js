@@ -302,12 +302,12 @@ async function getMonitoredResource() {
 		}
 	}
 	if (_cachedLabels) {
-		return{
+		return {
 			type: "gce_instance",
 			labels: _cachedLabels,
 		};
 	} else {
-		return{
+		return {
 			type: "generic_task",
 			labels: {
 				project_id: config.gcp.project_id,
@@ -350,8 +350,13 @@ function writeMetric(metricName, value) {
 	// Initialize the labels
 	if (!_monitoredResourceInitialized) {
 		_monitoredResourceInitialized = true;
-		let resource = getMonitoredResource();
-		log.info("Monitored resource:", resource.type, resource.labels);
+		getMonitoredResource()
+		.then((resource) => {
+			log.info("Monitored resource:", resource.type, resource.labels);
+		})
+		.catch((e) => {
+			log.error("Could not load monitored resource:", e);
+		});
 	}
 }
 
