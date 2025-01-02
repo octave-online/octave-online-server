@@ -20,6 +20,7 @@
 
 "use strict";
 
+const http = require("http");
 const path = require("path");
 const util = require("util");
 
@@ -263,6 +264,66 @@ function getMonitoringClient() {
 	return _monitoringClient;
 }
 
+async function getMetadataUrl(path) {
+	return new Promise((resolve, reject) => {
+		http.get("http://metadata.google.internal/computeMetadata/v1/" + path, {
+			headers: { "Metadata-Flavor": "Google" },
+		}, (res) => {
+			let body = "";
+			res.setEncoding("utf8");
+			res.on("data", chunk => body += chunk);
+			res.on("end", () => resolve(body));
+		})
+		.on("error", reject);
+	});
+}
+
+// We need this in order to associate metrics from here with the GCE instance.
+async function getGceInstanceMonitoredResourceLabels() {
+	let project_id = await getMetadataUrl("project/project-id");
+	let instance_id = await getMetadataUrl("instance/id");
+	let zoneUri = await getMetadataUrl("instance/zone");
+	let zone = /^projects\/\d+\/zones\/(.+)$/.exec(zoneUri)[1];
+	return {
+		type: "gce_instance",
+		labels: {
+			project_id,
+			instance_id,
+			zone,
+		},
+	};
+}
+
+let _cachedLabels;
+async function getMonitoredResource() {
+	if (config.gcp.metric_gce_instance && !_cachedLabels) {
+		try {
+			let labels = await getGceInstanceMonitoredResourceLabels();
+			log.info("GCE monitored instance:", retval);
+			_cachedLabels = labels;
+		} catch(e) {
+			log.error("Not able to retrieve GCE metadata:", e);
+		}
+	}
+	if (_cachedLabels) {
+		return {
+			type: "gce_instance",
+			labels: _cachedLabels,
+		};
+	} else {
+		return {
+			type: "generic_task",
+			labels: {
+				project_id: config.gcp.project_id,
+				location: config.gcp.metric_location,
+				namespace: config.gcp.metric_namespace,
+				job: getHostname(),
+				task_id: process.pid,
+			},
+		};
+	}
+}
+
 // "The Cloud Monitoring API requires that the end times of points written to a time series be at least 5 seconds apart."
 // <https://cloud.google.com/monitoring/quotas#custom_metrics_quotas>
 //
@@ -302,6 +363,7 @@ function writeMetricTimeoutFn(metricName) {
 async function uploadMetrics(metricName) {
 	const client = getMonitoringClient();
 	const { value, timestamp } = metricStaging[metricName];
+	const resource = await getMonitoredResource();
 
 	const request = {
 		name: client.projectPath(config.gcp.project_id),
@@ -310,17 +372,7 @@ async function uploadMetrics(metricName) {
 				metric: {
 					type: config.gcp.metric_prefix + metricName,
 				},
-				// TODO: Get the correct "gce_instance" MonitoredResource
-				resource: {
-					type: "generic_task",
-					labels: {
-						project_id: config.gcp.project_id,
-						location: config.gcp.metric_location,
-						namespace: config.gcp.metric_namespace,
-						job: getHostname(),
-						task_id: process.pid,
-					},
-				},
+				resource,
 				points: [{
 					interval: {
 						endTime: {

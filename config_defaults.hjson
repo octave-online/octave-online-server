@@ -156,6 +156,8 @@ gcp: {
 	metric_location: global
 	# Set metric_namespace to allow filtering between prod/dev metrics
 	metric_namespace: oos-dev
+	# Set to true to use the gce_instance MonitoredResource
+	metric_gce_instance: false
 	# Managed Instance Group (MIG) autoscaler configurations
 	instance_group_name: xxxxxxxxx
 	instance_group_removal_method: abandon
