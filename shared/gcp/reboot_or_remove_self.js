@@ -51,10 +51,10 @@ async function main() {
 
 module.exports = function() {
 	main().then((results) => {
-		log(results);
+		log("Success in reboot_or_remove_self!", results);
 		process.exit(0);
 	}).catch((err) => {
-		console.error(err);
+		console.error("Error in reboot_or_remove_self!", err);
 		process.exit(1);
 	});
 };
