@@ -24,7 +24,7 @@ const http = require("http");
 const path = require("path");
 const util = require("util");
 
-const { Compute } = require("@google-cloud/compute");
+const { AutoscalersClient, InstanceGroupManagersClient } = require("@google-cloud/compute");
 const { Storage } = require("@google-cloud/storage");
 const { ErrorReporting } = require("@google-cloud/error-reporting");
 const { Logging } = require("@google-cloud/logging");
@@ -38,38 +38,60 @@ const logger = require("../logger");
 
 const log = logger("gcp");
 
-///// Compute /////
+///// Autoscaler /////
 
-let _computeClient = null;
+let _autoscalerClient = null;
 
-function getComputeClient() {
-	if (!_computeClient) {
+function getAutoscalerClient() {
+	if (!_autoscalerClient) {
 		if (config.gcp.credentials) {
-			_computeClient = new Compute({
+			_autoscalerClient = new AutoscalersClient({
 				projectId: config.gcp.credentials.project_id,
 				credentials: config.gcp.credentials
 			});
 		} else {
-			_computeClient = new Compute();
+			_autoscalerClient = new AutoscalersClient();
 		}
 	}
-	return _computeClient;
+	return _autoscalerClient;
 }
 
 async function getRecommendedSize(log) {
-	const client = getComputeClient()
-		.zone(config.gcp.zone)
-		.autoscaler(config.gcp.instance_group_name);
-	const [, result ] = await client.get();
+	const client = getAutoscalerClient();
+	const [result] = await client.get({
+		autoscaler: config.gcp.instance_group_name,
+		project: config.gcp.project_id,
+		zone: config.gcp.zone,
+	});
 	log("Recommended size:", result.recommendedSize);
 	return result.recommendedSize;
 }
 
+///// InstanceGroupManager /////
+
+let _migClient = null;
+
+function getMigClient() {
+	if (!_migClient) {
+		if (config.gcp.credentials) {
+			_migClient = new InstanceGroupManagersClient({
+				projectId: config.gcp.credentials.project_id,
+				credentials: config.gcp.credentials
+			});
+		} else {
+			_migClient = new InstanceGroupManagersClient();
+		}
+	}
+	return _migClient;
+}
+
 async function getTargetSize(log) {
-	const client = getComputeClient()
-		.zone(config.gcp.zone)
-		.instanceGroupManager(config.gcp.instance_group_name);
-	const [, result ] = await client.get();
+	const client = getMigClient();
+	const [result] = await client.get({
+		instanceGroupManager: config.gcp.instance_group_name,
+		project: config.gcp.project_id,
+		zone: config.gcp.zone,
+	});
 	log("Target size:", result.targetSize);
 	return result.targetSize;
 }
@@ -93,24 +115,34 @@ async function getSelfName(log) {
 
 async function removeSelfFromGroup(log) {
 	const selfName = await getSelfName(log);
-	const vm = getComputeClient()
-		.zone(config.gcp.zone)
-		.vm(selfName);
-	const client = getComputeClient()
-		.zone(config.gcp.zone)
-		.instanceGroupManager(config.gcp.instance_group_name);
+	const client = getMigClient();
 
-	let operation;
+	// "The URLs of one or more instances to abandon. This can be a full URL or a partial URL, such as zones/[ZONE]/instances/[INSTANCE_NAME]."
+	const instanceUrl = `zones/${config.gcp.zone}/instances/${selfName}`;
+
 	if (config.gcp.instance_group_removal_method === "abandon") {
 		log("Abandoning self");
-		[ operation ] = await client.abandonInstances(vm);
+		return await client.abandonInstances({
+			instanceGroupManager: config.gcp.instance_group_name,
+			instanceGroupManagersAbandonInstancesRequestResource: {
+				instances: [instanceUrl],
+			},
+			project: config.gcp.project_id,
+			zone: config.gcp.zone,
+		});
 	} else if (config.gcp.instance_group_removal_method === "delete") {
 		log("Deleting self");
-		[ operation ] = await client.deleteInstances(vm);
+		return await client.deleteInstances({
+			instanceGroupManager: config.gcp.instance_group_name,
+			instanceGroupManagersDeleteInstancesRequestResource: {
+				instances: [instanceUrl],
+			},
+			project: config.gcp.project_id,
+			zone: config.gcp.zone,
+		});
 	} else {
 		throw new Error("Unknown removal method");
 	}
-	return operation;
 }
 
 ///// Storage /////
