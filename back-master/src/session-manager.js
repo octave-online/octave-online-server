@@ -72,6 +72,7 @@ class SessionManager extends EventEmitter {
 			});
 			log.debug("Current Number of Online Sessions:", Object.keys(this._online).length);
 			log.trace(Object.keys(this._online).join("; "));
+			this.recordMetrics();
 
 			// Time an arbitrary command to test server health
 			if (this._monitor_session) {

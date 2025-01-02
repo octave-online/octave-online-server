@@ -341,12 +341,12 @@ function writeMetric(metricName, value) {
 
 	metricStaging[metricName].value = value;
 
-	if (currentTimestamp - metricStaging[metricName].timestamp > 6000) {
-		// Upload the next data point in 6 seconds
+	if (currentTimestamp - metricStaging[metricName].timestamp > 5500) {
+		// Upload the next data point in 5500 milliseconds
 		metricStaging[metricName].timestamp = currentTimestamp;
 		setTimeout(() => {
 			writeMetricTimeoutFn(metricName);
-		}, 6000);
+		}, 5500);
 	}
 }
 
