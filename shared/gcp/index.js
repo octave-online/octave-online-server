@@ -299,7 +299,7 @@ async function getMonitoredResource() {
 	if (config.gcp.metric_gce_instance && !_cachedLabels) {
 		try {
 			let labels = await getGceInstanceMonitoredResourceLabels();
-			log.info("GCE monitored instance:", retval);
+			log.info("GCE monitored instance:", labels);
 			_cachedLabels = labels;
 		} catch(e) {
 			log.error("Not able to retrieve GCE metadata:", e);
