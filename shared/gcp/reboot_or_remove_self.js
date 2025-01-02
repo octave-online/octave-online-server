@@ -34,7 +34,7 @@ const log = console.log;
 const execFile = util.promisify(child_process.execFile);
 
 async function reboot() {
-	return execFile("sudo", ["/usr/sbin/reboot"], { stdio: "inherit" });
+	return await execFile("sudo", ["/usr/sbin/reboot"], { stdio: "inherit" });
 }
 
 async function main() {

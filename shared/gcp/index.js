@@ -24,7 +24,7 @@ const http = require("http");
 const path = require("path");
 const util = require("util");
 
-const Compute = require("@google-cloud/compute");
+const { Compute } = require("@google-cloud/compute");
 const { Storage } = require("@google-cloud/storage");
 const { ErrorReporting } = require("@google-cloud/error-reporting");
 const { Logging } = require("@google-cloud/logging");
@@ -264,6 +264,7 @@ function getMonitoringClient() {
 	return _monitoringClient;
 }
 
+// TODO: Consider getting this from gcpMetadata?
 async function getMetadataUrl(path) {
 	return new Promise((resolve, reject) => {
 		http.get("http://metadata.google.internal/computeMetadata/v1/" + path, {
