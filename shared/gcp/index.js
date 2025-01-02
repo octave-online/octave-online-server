@@ -122,7 +122,7 @@ async function removeSelfFromGroup(log) {
 
 	if (config.gcp.instance_group_removal_method === "abandon") {
 		log("Abandoning self");
-		return await client.abandonInstances({
+		const [result] = await client.abandonInstances({
 			instanceGroupManager: config.gcp.instance_group_name,
 			instanceGroupManagersAbandonInstancesRequestResource: {
 				instances: [instanceUrl],
@@ -130,9 +130,11 @@ async function removeSelfFromGroup(log) {
 			project: config.gcp.project_id,
 			zone: config.gcp.zone,
 		});
+		log(result.latestResponse.error.errors);
+		return result;
 	} else if (config.gcp.instance_group_removal_method === "delete") {
 		log("Deleting self");
-		return await client.deleteInstances({
+		const [result] = await client.deleteInstances({
 			instanceGroupManager: config.gcp.instance_group_name,
 			instanceGroupManagersDeleteInstancesRequestResource: {
 				instances: [instanceUrl],
@@ -140,6 +142,8 @@ async function removeSelfFromGroup(log) {
 			project: config.gcp.project_id,
 			zone: config.gcp.zone,
 		});
+		log(result.latestResponse.error.errors);
+		return result;
 	} else {
 		throw new Error("Unknown removal method");
 	}
