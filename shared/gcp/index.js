@@ -292,10 +292,7 @@ async function getGceInstanceMonitoredResourceLabels() {
 }
 
 let _cachedLabels;
-let _monitoredResourceInitialized = false;
 async function getMonitoredResource() {
-	let shouldLog = !_monitoredResourceInitialized;
-	_monitoredResourceInitialized = true;
 	if (config.gcp.metric_gce_instance && !_cachedLabels) {
 		try {
 			let labels = await getGceInstanceMonitoredResourceLabels();
@@ -304,14 +301,13 @@ async function getMonitoredResource() {
 			log.error("Not able to retrieve GCE metadata:", e);
 		}
 	}
-	let retval;
 	if (_cachedLabels) {
-		retval = {
+		return{
 			type: "gce_instance",
 			labels: _cachedLabels,
 		};
 	} else {
-		retval = {
+		return{
 			type: "generic_task",
 			labels: {
 				project_id: config.gcp.project_id,
@@ -322,10 +318,6 @@ async function getMonitoredResource() {
 			},
 		};
 	}
-	if (shouldLog) {
-		log.info("Monitored resource:", retval.type, retval.labels);
-	}
-	return retval;
 }
 
 // "The Cloud Monitoring API requires that the end times of points written to a time series be at least 5 seconds apart."
@@ -333,6 +325,8 @@ async function getMonitoredResource() {
 //
 // To work around this limitation, we store metrics for ~5 seconds before uploading them. If multiple metrics are in the same window, the later one is used.
 const metricStaging = {};
+
+let _monitoredResourceInitialized = false;
 
 function writeMetric(metricName, value) {
 	const currentTimestamp = new Date().valueOf();
@@ -355,7 +349,9 @@ function writeMetric(metricName, value) {
 
 	// Initialize the labels
 	if (!_monitoredResourceInitialized) {
-		getMonitoredResource();
+		_monitoredResourceInitialized = true;
+		let resource = getMonitoredResource();
+		log.info("Monitored resource:", resource.type, resource.labels);
 	}
 }
 
