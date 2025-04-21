@@ -221,7 +221,7 @@ userSchema.virtual("patreon.tier_name").get(function() {
 	const patreonTier = this.patreon?.currently_entitled_tier;
 	if (patreonTier) {
 		// <any> cast: https://stackoverflow.com/a/35209016/1407170
-		return (config.patreon.tiers as any)[patreonTier].name;
+		return (config.patreon.tiers as any)[patreonTier]?.name;
 	}
 });
 
