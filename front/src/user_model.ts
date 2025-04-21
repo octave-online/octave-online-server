@@ -200,7 +200,7 @@ userSchema.virtual("tier").get(function(this: HydratedUser) {
 	const patreonTier = this.patreon?.currently_entitled_tier;
 	if (patreonTier) {
 		// <any> cast: https://stackoverflow.com/a/35209016/1407170
-		candidate = (config.patreon.tiers as any)[patreonTier].oo_tier;
+		candidate = (config.patreon.tiers as any)[patreonTier]?.oo_tier;
 		if (candidate && validTiers.indexOf(candidate) !== -1) {
 			return candidate;
 		}
