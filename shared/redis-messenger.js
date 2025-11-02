@@ -354,7 +354,7 @@ class RedisMessenger extends EventEmitter {
 
 		// Perform a Compare-And-Swap operation (this is oddly not
 		// in core Redis, so a Lua script is required)
-		const casScript = "local k=redis.call(\"GET\",KEYS[1]); print(k); if k==false or k==ARGV[2] then redis.call(\"SET\",KEYS[1],ARGV[1]); return {true,ARGV[1]}; end; return {false,k};";
+		const casScript = "local k=redis.call(\"GET\",KEYS[1]); if k==false or k==ARGV[2] then redis.call(\"SET\",KEYS[1],ARGV[1]); return {true,ARGV[1]}; end; return {false,k};";
 		this._client.eval(casScript, 1, redisUtil.chan.wsSess(wsId), newSessCode, oldSessCode || "-", next);
 	}
 
