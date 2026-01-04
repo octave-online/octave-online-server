@@ -33,6 +33,12 @@ const stream = require("stream");
 console.log("Daemon PID:", process.pid);
 console.log("Date:", new Date().toISOString());
 
+// Systemd sets RUNTIME_DIRECTORY but not XDG_RUNTIME_DIR,
+// which some processes need (like sandbox).
+if (process.env.RUNTIME_DIRECTORY && !process.env.XDG_RUNTIME_DIR) {
+	process.env.XDG_RUNTIME_DIR = process.env.RUNTIME_DIRECTORY;
+}
+
 // What files will we be loading?
 const prefix = (__dirname === "/usr/local/bin") ? "/usr/local/share/oo" : path.join(__dirname, "..");
 const configFile = path.join(prefix, "shared/config.js");
