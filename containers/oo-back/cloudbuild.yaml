@@ -38,7 +38,7 @@ steps:
       rm -rf oo-misc1;
 
 # Perform build steps using same distro as the production VM:
-- name: rockylinux:8
+- name: rockylinux:9
   entrypoint: bash
   timeout: 7200s
   args:
@@ -80,7 +80,7 @@ timeout: 7200s
 
 # Save the tar.gz package to storage
 substitutions:
-  _OUTPUT_FILENAME: oo_back_snapshot_rocky8_node18.tar.gz
+  _OUTPUT_FILENAME: oo_back_snapshot_rocky9_node18.tar.gz
 artifacts:
   objects:
     location: gs://artifacts.octave-online.appspot.com/objects/oo-back/
