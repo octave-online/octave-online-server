@@ -16,6 +16,8 @@
 # along with Octave Online Server.  If not, see
 # <https://www.gnu.org/licenses/>.
 
+# TODO: Remove StandardOutput and StandardError in Rocky 10
+
 [Service]
 ExecStart=/usr/local/bin/oo-back-selinux
 StandardOutput=syslog
@@ -27,6 +29,7 @@ Environment=NODE_ENV=production
 Restart=always
 KillMode=mixed
 TimeoutStopSec=60
+Delegate=yes
 
 [Install]
 WantedBy=multi-user.target

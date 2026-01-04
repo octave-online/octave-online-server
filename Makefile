@@ -47,10 +47,15 @@ install-selinux-bin:
 	# TODO: Put in /etc instead of /usr/lib?
 	cp entrypoint/oo.service /usr/lib/systemd/system/oo.service
 	systemctl daemon-reload
+	ln -sf $$PWD /usr/local/share/oo
+
+install-cgroup-v1:
 	echo "$(CGROUP_CONF)" | tr '\1' '\n' > /etc/cgconfig.d/oo.conf
 	echo "Run `systemctl restart cgconfig.service` to load changes to cgroup configurations."
+	echo "You may need to enable loading cgconfig.d; see https://stackoverflow.com/a/59585907"
+	echo "You may need to remove 'Delegate=yes' from the oo.service file"
+	echo "Be sure to set selinux.cgroup.version=1 in config.hjson"
 	systemctl enable cgconfig
-	ln -sf $$PWD /usr/local/share/oo
 
 install-site-m:
 	echo "This command is no longer supported. See containers/octave-pkg/Dockerfile."

@@ -57,6 +57,29 @@ while (true) {
 // Load config file dependency
 const config = require(configFile);
 
+// Set up control groups v2
+if (config.selinux.cgroup.version === 2) {
+	console.log("Initializing control groups v2…");
+	child_process.execFileSync("/usr/local/bin/cg2util", [
+		"classify",
+		"--auto",
+		config.selinux.cgroup.main,
+		String(process.pid)
+	], {
+		stdio: "inherit"
+	});
+	for (let cg2group of config.selinux.cgroup.cg2groups) {
+		child_process.execFileSync("/usr/local/bin/cg2util", [
+			"restrict",
+			"--auto",
+			"../" + cg2group.name,
+		].concat(cg2group.restrictions),
+		{
+			stdio: "inherit"
+		});
+	}
+}
+
 // Load exit routine
 function getExitFunction() {
 	var exit;

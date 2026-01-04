@@ -352,7 +352,22 @@ selinux: {
 	cgroup: {
 		# Name of the CGroup to create and use for Octave processes
 		name: oo/octave
-		# Configuration to mirror in /etc/cgconfig.d/oo.conf
+		# Which control group version to use
+		# Version 1 is default on Rocky Linux 8 and older
+		# Version 2 is default on Rocky Linux 9 and newer
+		version: 2
+		# cgroups v2 only: Name of the cgroup for the main process
+		main: main
+		# cgroups v2 only: Configurations for control groups
+		cg2groups: [
+			{
+				name: "oo/octave",
+				restrictions: [
+					"cpu.max=8000 10000"
+				]
+			}
+		]
+		# cgroups v1 only: Configuration to mirror in /etc/cgconfig.d/oo.conf
 		conf:
 			'''
 			group oo/octave {

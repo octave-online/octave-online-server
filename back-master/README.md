@@ -14,11 +14,11 @@ Previously, a third mode, "docker", worked by creating a new Docker container fo
 
 ### Option 1: SELinux
 
-Ensure that you are running on CentOS or another distribution of Linux that supports SELinux.  SELinux should come pre-installed on CentOS.
+Ensure that you are running on Rocky Linux or another distribution of Linux that supports SELinux.  SELinux should come pre-installed on Rocky Linux.
 
 Make and build Octave from source.  Follow a procedure similar to the one put forth in *dockerfiles/build-octave.dockerfile*.
 
-Run `sudo yum install -y selinux-policy-devel policycoreutils-sandbox selinux-policy-sandbox libcgroup-tools`
+Run `sudo yum install -y selinux-policy-devel policycoreutils-sandbox selinux-policy-sandbox`
 
 Ensure that Node.js is installed and the dependencies are downloaded for the shared project:
 
@@ -26,10 +26,17 @@ Ensure that Node.js is installed and the dependencies are downloaded for the sha
 
 Run all of the following make commands from the projects directory.
 
-- `sudo make install-cgroup`
 - `sudo make install-selinux-policy`
 - `sudo make install-selinux-bin`
-- `sudo make install-site-m`
+
+If you are running on Rocky Linux 9 or newer, set up control groups v2:
+
+- Install the binaries `cg2util` and `cg2exec` to `/usr/local/bin`. Find them in the Cargo package `cg2tools`
+
+If you are running on Rocky Linux 8 or older, set up control groups v1:
+
+- `sudo yum install -y libcgroup-tools`
+- `sudo make install-cgroup-v1`
 
 ### Option 2: Unsafe
 
