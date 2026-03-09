@@ -92,6 +92,7 @@ class SessionManager extends EventEmitter {
 				Object.keys(this._pool[tier]).forEach((localCode) => {
 					this._pool[tier][localCode].session.resetTimeout();
 					this._pool[tier][localCode].session.resetHardTimeout();
+					this._monitor_session.resetHardTimeout();
 				});
 			});
 		}, config.session.timewarnTime/2);
