@@ -91,6 +91,7 @@ class SessionManager extends EventEmitter {
 			Object.keys(this._pool).forEach((tier) => {
 				Object.keys(this._pool[tier]).forEach((localCode) => {
 					this._pool[tier][localCode].session.resetTimeout();
+					this._pool[tier][localCode].session.resetHardTimeout();
 				});
 			});
 		}, config.session.timewarnTime/2);
@@ -183,6 +184,7 @@ class SessionManager extends EventEmitter {
 
 		// Reset the session timeout to leave the user with a full allotment of time
 		session.resetTimeout();
+		session.resetHardTimeout();
 
 		// Send payload upstream
 		session.sendMessage("user-info", content);

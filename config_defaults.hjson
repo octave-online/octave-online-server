@@ -254,6 +254,10 @@ session: {
 	timewarnTime: 600000
 	timeoutTime: 900000
 	timewarnMessage: 'NOTICE: Due to inactivity, your session will expire in five minutes.'
+	# hard* is the maximum amount of time for a session. Users cannot click a button to override this setting.
+	hardTimewarnTime: 8400000
+	hardTimeoutTime: 9000000
+	hardTimewarnMessage: 'NOTICE: You have been connected for over two hours. Your session will terminate in 10 minutes. This cannot be postponed. Consider backing up your variables with the save() command and restarting your session.'
 
 	# DATA SIZE LIMITS
 	# All data sizes are in bytes.
@@ -411,6 +415,8 @@ selinux: {
 #  - session.countdownRequestTime
 #  - session.timewarnTime
 #  - session.timeoutTime
+#  - session.hardTimewarnTime
+#  - session.hardTimeoutTime
 tiers: {
 	# Default tier: no settings need to be customized.
 	_default: {}

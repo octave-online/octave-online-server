@@ -79,6 +79,7 @@ class SessionImpl extends OctaveSession {
 			if (err) return next(err);
 			this._log.info("Session successfully created");
 			this.resetTimeout();
+			this.resetHardTimeout();
 			return next(null);
 		});
 	}

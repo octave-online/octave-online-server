@@ -91,6 +91,8 @@ class OctaveSession extends OnlineOffline {
 				if (this._countdownTimer) clearTimeout(this._countdownTimer);
 				if (this._timewarnTimer) clearTimeout(this._timewarnTimer);
 				if (this._timeoutTimer) clearTimeout(this._timeoutTimer);
+				if (this._hardTimewarnTimer) clearTimeout(this._hardTimewarnTimer);
+				if (this._hardTimeoutTimer) clearTimeout(this._hardTimeoutTimer);
 				if (this._autoCommitTimer) clearInterval(this._autoCommitTimer);
 				if (this._payloadInterruptTimer) clearTimeout(this._payloadInterruptTimer);
 				_next(null);
@@ -159,6 +161,21 @@ class OctaveSession extends OnlineOffline {
 		this._timeoutTimer = setTimeout(() => {
 			this._log.info("Session Timeout");
 			this.emit("message", "destroy", "Session Timeout");
+		}, timeoutTime);
+	}
+	resetHardTimeout() {
+		if (this._state !== "ONLINE") return;
+		if (this._hardTimewarnTimer) clearTimeout(this._hardTimewarnTimer);
+		if (this._hardTimeoutTimer) clearTimeout(this._hardTimeoutTimer);
+		const timewarnTime = config2.tier(this._options.tier)["session.hardTimewarnTime"];
+		const timeoutTime = config2.tier(this._options.tier)["session.hardTimeoutTime"];
+		this._mlog.trace("Resetting hard timeout:", timewarnTime, timeoutTime);
+		this._hardTimewarnTimer = setTimeout(() => {
+			this.emit("message", "err", config.session.hardTimewarnMessage+"\n");
+		}, timewarnTime);
+		this._hardTimeoutTimer = setTimeout(() => {
+			this._log.info("Session Hard Timeout");
+			this.emit("message", "destroy", "Session Hard Timeout");
 		}, timeoutTime);
 	}
 

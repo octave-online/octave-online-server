@@ -37,6 +37,8 @@ module.exports = {
 				"session.countdownRequestTime": config.session.countdownRequestTime,
 				"session.timewarnTime": config.session.timewarnTime,
 				"session.timeoutTime": config.session.timeoutTime,
+				"session.hardTimewarnTime": config.session.hardTimewarnTime,
+				"session.hardTimeoutTime": config.session.hardTimeoutTime,
 			},
 			config.tiers[tier]
 		);
