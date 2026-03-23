@@ -61,6 +61,11 @@ define(function(){
 		sendEvent("browser-size", "width", width);
 		sendEvent("browser-size", "height", height);
 		sendEvent("browser-size", "combined", width+"x"+height);
+		// Log the resolved gtag path to the server
+		OctMethods.gtagStatus({
+			gtagUrl: require.toUrl("gtag"),
+			dataLayer,
+		});
 	}); });
 
 	var numExtraTime = 0;

@@ -871,6 +871,9 @@ define(["jquery", "knockout", "canvg", "base64", "js/download", "ace/ext/static_
 			generateZip: function() {
 				return OctMethods.socket.emit("oo.generate_zip", {});
 			},
+			gtagStatus: function(data) {
+				return OctMethods.socket.emit("oo.gtag_status", data);
+			},
 			emit: function(message, data){
 				if (!OctMethods.socket.instance
 					|| !OctMethods.socket.instance.connected) {

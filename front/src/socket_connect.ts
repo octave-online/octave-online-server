@@ -362,6 +362,9 @@ export class SocketHandler implements IDestroyable {
 			case "oo.change_bucket_shortlink":
 				this.onChangeBucketShortlink(data);
 				return;
+			case "oo.gtag_status":
+				this.onGtagStatus(data);
+				return;
 
 			default:
 				break;
@@ -576,6 +579,10 @@ export class SocketHandler implements IDestroyable {
 				bucket
 			});
 		});
+	}
+
+	private onGtagStatus(obj: any): void {
+		this._log.info("Gtag status:", JSON.stringify(obj));
 	}
 
 	private onDeleteBucket(obj: any): void {
