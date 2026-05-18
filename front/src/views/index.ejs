@@ -53,10 +53,12 @@ with Octave Online Server.  If not, see <https://www.gnu.org/licenses/>.
 </head>
 <body>
 <div id="abox">
-	<div id="abox_default" class="abox_content" data-bind="click: showUpgradeTier">
-		<%= t("header.site.adfallback#body") %>
-	</div>
 	<%- config.ads.abox_html %>
+	<div id="abox_default_wrap">
+		<div id="abox_default" class="abox_content" data-bind="click: showUpgradeTier">
+			<%= t("header.site.adfallback#body") %>
+		</div>
+	</div>
 </div>
 <div id="main">
 <div id="flexbox">
