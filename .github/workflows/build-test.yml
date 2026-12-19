@@ -6,14 +6,15 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v2
-    - uses: actions/setup-node@v1
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
       with:
-        node-version: 10.x
+        node-version: 22.x
     - name: Install
       run: |
         touch config.hjson
         npm ci
+        (cd shared && npm ci)
         (cd test && npm ci)
     - name: Test
       run: |
@@ -22,3 +23,21 @@ jobs:
         CI: true
     - name: Lint
       run: npm run lint
+
+  back-mock:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22.x
+    - name: Install
+      run: |
+        touch config.hjson
+        (cd shared && npm ci)
+        (cd back-mock && npm ci)
+    - name: Test
+      run: |
+        (cd back-mock && npm test)
+      env:
+        CI: true
