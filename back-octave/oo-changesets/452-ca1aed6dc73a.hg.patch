@@ -1,0 +1,2157 @@
+# HG changeset patch
+# User admin@almalinux-10
+# Date 1797689122 28800
+#      Sat Dec 19 06:05:22 2026 -0800
+# Branch stable
+# Node ID ca1aed6dc73a8166acc64e895c51ee9566edce4b
+# Parent  4e9d169204e7a77311c029db64caa08a8d71bde0
+test: add json-link tests for the Octave Online socket harness
+
+Add test/json-link/, a Python relay (oo_host.py) that starts a child
+Octave with the production Octave Online flags and speaks the JSON
+socket protocol, and .tst files covering the headless paths used by
+Octave Online: session and framing, input and pause prompts, SIGINT,
+workspace events, warnings and errors, static SVG plots, URL requests
+and dialogs.
+
+Add in-file tests for __unimplemented__ (with a new optional
+metadata_file argument), current_command_number and the absence of
+fork.
+
+Known failures for file dialogs and edit of new non-.m files are
+marked %!xtest; see test/json-link/README.md.
+
+diff -r 4e9d169204e7 -r ca1aed6dc73a libinterp/corefcn/input.cc
+--- a/libinterp/corefcn/input.cc	Mon Dec 30 08:49:29 2024 -0800
++++ b/libinterp/corefcn/input.cc	Sat Dec 19 06:05:22 2026 -0800
+@@ -1739,4 +1739,18 @@
+   }
+ }
+ 
++/*
++%!test
++%! old = current_command_number ();
++%! unwind_protect
++%!   assert (current_command_number (42), 42);
++%!   assert (current_command_number (), 42);
++%! unwind_protect_cleanup
++%!   current_command_number (old);
++%! end_unwind_protect
++%! assert (current_command_number (), old);
++
++%!error current_command_number (1, 2)
++*/
++
+ OCTAVE_END_NAMESPACE(octave)
+diff -r 4e9d169204e7 -r ca1aed6dc73a libinterp/corefcn/syscalls.cc
+--- a/libinterp/corefcn/syscalls.cc	Mon Dec 30 08:49:29 2024 -0800
++++ b/libinterp/corefcn/syscalls.cc	Sat Dec 19 06:05:22 2026 -0800
+@@ -1708,4 +1708,8 @@
+   return const_value (args, sys::wcontinue ());
+ }
+ 
++/*
++%!assert (exist ("fork"), 0)
++*/
++
+ OCTAVE_END_NAMESPACE(octave)
+diff -r 4e9d169204e7 -r ca1aed6dc73a scripts/help/__unimplemented__.m
+--- a/scripts/help/__unimplemented__.m	Mon Dec 30 08:49:29 2024 -0800
++++ b/scripts/help/__unimplemented__.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -36,10 +36,12 @@
+ ## @seealso{missing_function_hook}
+ ## @end deftypefn
+ 
+-function txt = __unimplemented__ (fcn)
++function txt = __unimplemented__ (fcn, metadata_file)
+ 
+   if (nargin < 1)
+     print_usage ();
++  elseif (nargin < 2)
++    metadata_file = "/usr/local/share/octave/site/m/package_metadata.mat";
+   endif
+ 
+   print_contribute_msg = true;
+@@ -48,7 +50,7 @@
+   # To generate package_metadata.mat, run: packages={}; for p=pkg('list'); packages={packages{:} pkg('describe', '-verbose', p{1}.name){:}}; endfor; save('/usr/local/share/octave/site/m/package_metadata.mat', 'packages');
+   found_in_package_metadata = false;
+   try
+-    vars = load("/usr/local/share/octave/site/m/package_metadata.mat");
++    vars = load (metadata_file);
+     for lvl1 = vars.packages
+       for lvl2 = lvl1{1}.provides
+         for lvl3 = lvl2{1}.functions
+@@ -63,7 +65,7 @@
+       if found_in_package_metadata, break; endif
+     endfor
+   catch err
+-    warning(err)
++    warning (err.message)
+   end_try_catch
+ 
+   ## Some smarter cases, add more as needed.
+@@ -1386,3 +1388,46 @@
+ %!test
+ %! str = __unimplemented__ ("MException");
+ %! assert (regexp (str, "The .MException. function is not yet implemented in Octave"));
++
++%!test
++%! md = [tempname() ".mat"];
++%! packages = {struct("name", "control", ...
++%!                    "provides", {{struct("functions", {{"tf"}})}})};
++%! save ("-mat7-binary", md, "packages");
++%! td = tempname ();
++%! mkdir (td);
++%! fid = fopen (fullfile (td, "pkg.m"), "w");
++%! fputs (fid, "function varargout = pkg (action, varargin)\n");
++%! fputs (fid, "  if (strcmp (action, \"describe\"))\n");
++%! fputs (fid, "    varargout{1} = {};\n");
++%! fputs (fid, "    varargout{2} = {\"Not loaded\"};\n");
++%! fputs (fid, "  else\n");
++%! fputs (fid, "    error (\"unexpected pkg call\");\n");
++%! fputs (fid, "  endif\n");
++%! fputs (fid, "endfunction\n");
++%! fclose (fid);
++%! addpath (td);
++%! unwind_protect
++%!   txt = __unimplemented__ ("tf", md);
++%! unwind_protect_cleanup
++%!   rmpath (td);
++%!   unlink (fullfile (td, "pkg.m"));
++%!   delete (md);
++%!   rmdir (td);
++%! end_unwind_protect
++%! assert (strfind (txt, "The 'tf' function belongs to the control package from Octave Forge"));
++%! assert (strfind (txt, "which you have installed, but not loaded"));
++%! assert (strfind (txt, "pkg load control"));
++
++%!test
++%! md = [tempname() ".mat"];
++%! packages = {struct("name", "control", ...
++%!                    "provides", {{struct("functions", {{"tf"}})}})};
++%! save ("-mat7-binary", md, "packages");
++%! unwind_protect
++%!   txt = __unimplemented__ ("matlabrc", md);
++%! unwind_protect_cleanup
++%!   delete (md);
++%! end_unwind_protect
++%! assert (! isempty (strfind (txt, "is not implemented")));
++%! assert (! isempty (strfind (txt, ".octaverc")));
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/Makefile.am
+--- a/test/Makefile.am	Mon Dec 30 08:49:29 2024 -0800
++++ b/test/Makefile.am	Sat Dec 19 06:05:22 2026 -0800
+@@ -123,6 +123,7 @@
+ include fcn-handle/module.mk
+ include file-encoding/module.mk
+ include json/module.mk
++include json-link/module.mk
+ include jupyter-notebook/module.mk
+ include load-path/module.mk
+ include local-functions/module.mk
+@@ -135,7 +136,9 @@
+ # run-octave (optional-prepare-commands)
+ 
+ define run-octave-tests
+-  ( $(SHELL) ../run-octave $(RUN_OCTAVE_OPTIONS) --no-init-file --silent \
++  ( OCTAVE_JSON_TEST_PYTHON="$(PYTHON)" \
++    OCTAVE_JSON_TEST_EXECUTABLE="$(abs_top_builddir)/run-octave" \
++    $(SHELL) ../run-octave $(RUN_OCTAVE_OPTIONS) --no-init-file --silent \
+       --no-history -p $(abs_top_builddir)/test/mex \
+       $(abs_top_srcdir)/test/fntests.m $(abs_top_srcdir)/test "$(1)" ) && \
+   if $(AM_V_P); then \
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/README.md
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/README.md	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,162 @@
++# JSON link tests
++
++These tests cover the Octave Online patches that let Octave run as a headless
++child process controlled over a UNIX socket (`--json-sock`).  They exercise the
++paths that Octave Online actually uses in production, and nothing else.
++
++The production build is configured with:
++
++    ICOTOOL=echo ../configure --disable-readline --disable-docs --without-qt --without-opengl
++
++So Qt/libgui, OpenGL/FLTK, readline, docs, Java and network access are out of
++scope.
++
++## How it works
++
++Octave cannot open a UNIX socket itself, and none of the upstream tests spawn a
++child Octave.  So these tests use a small Python relay that plays the role of
++Octave Online's `back-octave/host.c`:
++
++    test (.tst, Octave)  <--popen2: JSON lines-->  oo_host.py  <--UNIX socket-->  child octave
++                                                       ^
++                                                       '--- child's stdout / stderr pipes
++
++### `oo_host.py`
++
++The relay uses only the Python standard library.  It:
++
++- Creates a temporary directory containing a listening socket and a private
++  working directory (`work/`).
++- Starts the child the way `host.c` and `session-impl.js` do:
++  `octave --json-sock <sock> --interactive --quiet --no-window-system --json-max-len <N>`,
++  with `GNUTERM=svg`, stdin closed, and stdout and stderr as pipes.  The only
++  extra flags are `--no-init-file --no-history`, to keep runs hermetic.
++- Splits the socket stream into individual JSON messages, which arrive with no
++  delimiter, the same as in production.
++- Answers dialog and shutdown requests with the fixed answers that
++  `back-master/src/octave-session.js` sends:
++
++  | Request                | Answer                         |
++  |------------------------|--------------------------------|
++  | `confirm-shutdown`     | `true`                         |
++  | `prompt-new-edit-file` | `true`                         |
++  | `question-dialog`      | `""`                           |
++  | `list-dialog`          | `[[], 0]`                      |
++  | `input-dialog`         | `[]`                           |
++  | `file-dialog`          | `[]`                           |
++
++  `request-url` is not answered automatically.  The test answers it, standing
++  in for the server's HTTP fetch, so no network access is needed.  Pass
++  `--no-auto-answers` (`oo_start (..., "auto_answers", false)`) to turn the
++  automatic answers off.
++- Writes one JSON record per line to its stdout:
++  - `{"type":"ready", "cwd", "tmpdir", "pid"}` once the child has started.
++  - `{"type":"event", "channel":"socket", "name", "payload_b64", "raw_b64"}`
++    for each socket message.
++  - `{"type":"event", "channel":"stdout"|"stderr", "data_b64"}` for child
++    output.
++  - `{"type":"event", "channel":"exit", "status", "signal"}` when the child
++    exits.
++  - `{"type":"error", "message"}` for relay problems.
++- Reads control lines from its stdin:
++  - `{"op":"send", "name", "payload"}` sends `[name, payload]` to the child.
++  - `{"op":"raw", "b64"}` writes raw bytes to the socket, used by the framing
++    tests.
++  - `{"op":"signal", "signum"}` signals the child's process group.
++  - `{"op":"shutdown"}` kills the child and exits.
++- Kills the child and cleans up its temp directory when its stdin closes or
++  when no control line arrives within `--timeout` seconds.
++
++Every payload is base64-encoded.  json-c lets Octave send strings that are not
++valid UTF-8, so the relay treats all streams as bytes to avoid corrupting them.
++
++### Octave helpers (`oo_*.m`)
++
++| Helper | Purpose |
++|---|---|
++| `oo_start (opts...)` | Start the relay and child, then wait for the first `octave:N>` prompt.  Options: `timeout`, `max_len`, `auto_answers`, `python`, `executable`. |
++| `oo_stop (h)` | Close the relay pipes and reap the relay.  Always call it from `unwind_protect_cleanup`. |
++| `oo_cmd (h, code, want, timeout)` | Send `code` one `cmd` message per line, as the server does, and wait for the next `octave:N>` prompt (`want = "any"` accepts any prompt). |
++| `oo_send (h, name, payload)` | Send one named message, for example `request-url-answer`. |
++| `oo_send_raw (h, bytes)` | Write raw bytes to the socket. |
++| `oo_signal (h, signum)` | Send a signal (default SIGINT) to the child. |
++| `oo_expect (h, name, timeout)` | Wait for a socket message by name; other messages are buffered in `h.events`. |
++| `oo_expect_prompt (h, regex, timeout)` | Wait for a `request-input` whose prompt matches `regex`. |
++| `oo_expect_exit (h, timeout)` | Wait for the child to exit. |
++| `oo_wait_stdout`, `oo_wait_stderr` | Wait until accumulated stdout or stderr matches a regex. |
++| `oo_pump (h, seconds)` | Collect whatever arrives during a fixed time. |
++| `oo_payload (ev)` | JSON-decode a socket message's payload. |
++| `oo_payload_bytes (ev)`, `oo_raw (ev)` | Raw payload bytes, or the raw wire message. |
++| `oo_prompt_text (ev)` | Prompt string of a `request-input` message. |
++| `oo_last_event (h, name)` | Most recent buffered message with that name. |
++| `oo_last_workspace (h)` | `ws` entries of the most recent `set-workspace`. |
++| `oo_clear_events`, `oo_mark`, `oo_since` | Reset the event buffer, or take a snapshot and get what arrived after it. |
++| `oo_read_line`, `oo_read_event`, `oo_tail` | Low-level non-blocking reads from the relay and diagnostic output. |
++| `oo_b64encode`, `oo_b64decode` | Base64 helpers. |
++| `oo_have_python`, `oo_have_gnuplot` | Runtime gates. |
++
++`h.stdout` and `h.stderr` accumulate the child's output as `uint8`.  `h.cwd`
++is the child's working directory.
++
++The child's stdout, stderr and socket arrive on separate channels, so the
++tests never assert ordering across channels.
++
++### Gating
++
++Every test starts with
++
++    %!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++
++Plot tests also require `oo_have_gnuplot ()`.  RapidJSON is needed because the
++helpers use `jsonencode` and `jsondecode`.
++
++## What is tested
++
++| File | Covers |
++|---|---|
++| `session.tst` | First prompt `octave:1> ` and the prompt counter; empty `cmd`; stdout output and `display-exception`; multi-line `for` and function definitions sent at once, with no intermediate prompts; the `> ` continuation prompt; framing (concatenated messages, a message split across writes, a command longer than the 24-byte read buffer, UTF-8); `isguirunning ()` is true and `fork` is absent; `exit` sends `confirm-shutdown`, then the child exits with status 0. |
++| `input.tst` | `input` in string and numeric form; `keyboard` / `dbcont`; `kbhit` with a character and with an empty answer (returns newline); `pause ()` prompts `press enter to continue`; `pause (0.1)` does not prompt; `menu` and `listdlg` go through `list-dialog` and return the cancel value. |
++| `interrupt.tst` | SIGINT during a busy loop, while idle (followed by `cmd ""` as the server sends), while waiting in `input ()`, and while waiting in `pause ()`.  Each case must return to a working prompt. |
++| `workspace.tst` | `set-workspace` entries (`symbol`, `class_name`, `dimension`, `value`, `complex_flag`) for double, char, complex, matrix, cell and struct values; `clear` removes the entry; a char value that is not valid UTF-8 still produces a readable message. |
++| `output.tst` | `display-warning` fields (`id`, `message`, `formatted`); suppressing a warning by id; the `called from` backtrace on stderr for a warning raised inside a function; `display-exception` for plain errors, errors inside functions (with backtrace), parse errors and undefined functions; `clc` sends `clear-screen`; `doc` sends `show-doc`; `cd` sends `change-directory`. |
++| `plot.tst` | `GNUTERM=svg` and plot destination 1; `show-static-plot` with `term = "svg"`, SVG content, and a `command_number` matching the prompt; multiple figures; `imagesc` with embedded PNG data; a small `--json-max-len` produces `message-too-long` and no plot. |
++| `url.tst` | `urlread` GET and POST (`url`, a flat `param` list, `action`); `urlwrite` writes binary bytes exactly; a `[false, msg]` answer raises an error, or with three outputs returns the message instead; an invalid base64 answer reports `failed decoding base64`; `webread` and `webwrite` send the expected `action`. |
++| `dialogs.tst` | `questdlg`, `inputdlg` and `listdlg` with the server's fixed answers; `edit` of an existing `.m` file sends `edit-file` with the full path; `edit` of a new `.m` file sends `prompt-new-edit-file`, creates the file, then sends `edit-file`. |
++
++Single-process checks are in-file `%!` tests rather than tests here:
++
++- `scripts/help/__unimplemented__.m`: lookup in the package metadata file,
++  using the optional `metadata_file` argument and a stub `pkg.m`.
++- `libinterp/corefcn/input.cc`: `current_command_number`.
++- `libinterp/corefcn/syscalls.cc`: `fork` is not available.
++
++### Known failures (`%!xtest`)
++
++`dialogs.tst` has four `%!xtest` blocks: `uigetfile`, `uiputfile`, `uigetdir`,
++and `edit newfile.txt`.  The server answers `file-dialog` with `[]`, and
++`__event_manager_file_dialog__` in `libinterp/corefcn/event-manager.cc` then
++calls `front ()` on an empty list.  These cases currently error, or leave no
++file behind.  They become plain tests once that is fixed, either in Octave or
++in the server's answer.
++
++## Running
++
++The whole suite, from the build directory:
++
++    make check
++
++To run a single file, start from the source tree:
++
++    cd test/json-link
++    OCTAVE_JSON_TEST_PYTHON=python3 \
++    OCTAVE_JSON_TEST_EXECUTABLE=/path/to/build/run-octave \
++      /path/to/build/run-octave --no-init-file --no-history \
++      --eval 'test ("session.tst", "verbose")'
++
++`OCTAVE_JSON_TEST_EXECUTABLE` is the Octave the relay launches as the child.
++`OCTAVE_JSON_TEST_PYTHON` defaults to `python3`.  `make check` sets both
++variables in `test/Makefile.am`.
++
++Each `oo_start` uses its own temp directory and child process, so tests do not
++share state.  Deadlines in the helpers and the relay's own timeout keep a hung
++child from blocking the suite.
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/dialogs.tst
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/dialogs.tst	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,87 @@
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   [h, ev] = oo_cmd (h, 'b = questdlg ("q?", "T", "A", "B"); disp (["btn=" b]);');
++%!   pl = oo_payload (oo_last_event (h, "question-dialog"));
++%!   assert (strcmp (pl.msg, "q?"));
++%!   [h, found] = oo_wait_stdout (h, 'btn=', 5);
++%!   assert (! isempty (found));
++%!
++%!   h = oo_clear_events (h);
++%!   [h, ev] = oo_cmd (h, 'c = inputdlg ("Name", "Title"); disp (isempty (c));');
++%!   pl = oo_payload (oo_last_event (h, "input-dialog"));
++%!   assert (strcmp (pl.title, "Title"));
++%!   [h, found] = oo_wait_stdout (h, '1', 5);
++%!   assert (! isempty (found));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   [h, ev] = oo_cmd (h, '[sel, ok] = listdlg ("ListString", {"a", "b"}); disp (["ok=" num2str(ok) " empty=" num2str(isempty (sel))]);');
++%!   [h, found] = oo_wait_stdout (h, 'ok=0 empty=1', 5);
++%!   assert (! isempty (found));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   fid = fopen (fullfile (h.cwd, "existing.m"), "w");
++%!   fputs (fid, "function existing ()\nendfunction\n");
++%!   fclose (fid);
++%!   [h, ev] = oo_cmd (h, 'edit existing.m');
++%!   pl = oo_payload (oo_last_event (h, "edit-file"));
++%!   assert (strcmp (pl.file, fullfile (h.cwd, "existing.m")));
++%!
++%!   h = oo_clear_events (h);
++%!   [h, ev] = oo_cmd (h, 'edit newfile.m');
++%!   pl = oo_payload (oo_last_event (h, "prompt-new-edit-file"));
++%!   assert (strcmp (pl.file, "newfile.m"));
++%!   pl = oo_payload (oo_last_event (h, "edit-file"));
++%!   assert (exist (fullfile (h.cwd, "newfile.m"), "file"), 2);
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!xtest
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   [h, ev] = oo_cmd (h, '[f, p] = uigetfile (); disp (ischar (f));');
++%!   names = cellfun (@(e) e.name, h.events, "UniformOutput", false);
++%!   assert (! any (strcmp (names, "display-exception")));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!xtest
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   [h, ev] = oo_cmd (h, '[f, p] = uiputfile (); disp (ischar (f));');
++%!   names = cellfun (@(e) e.name, h.events, "UniformOutput", false);
++%!   assert (! any (strcmp (names, "display-exception")));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!xtest
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   [h, ev] = oo_cmd (h, 'p = uigetdir (); disp (ischar (p));');
++%!   names = cellfun (@(e) e.name, h.events, "UniformOutput", false);
++%!   assert (! any (strcmp (names, "display-exception")));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!xtest
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   [h, ev] = oo_cmd (h, 'edit newfile.txt');
++%!   assert (exist (fullfile (h.cwd, "newfile.txt"), "file"), 2);
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/input.tst
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/input.tst	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,104 @@
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   h = oo_send (h, "cmd", 'r = input ("x? ", "s"); disp (["got=" r]);');
++%!   [h, ev] = oo_expect_prompt (h, '^x\? $', 10);
++%!   h = oo_send (h, "cmd", "hello");
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%!   [h, found] = oo_wait_stdout (h, 'got=hello', 5);
++%!   assert (! isempty (found));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   h = oo_send (h, "cmd", 'n = input ("n? "); disp (n + 1);');
++%!   [h, ev] = oo_expect_prompt (h, '^n\? $', 10);
++%!   h = oo_send (h, "cmd", "41");
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%!   [h, found] = oo_wait_stdout (h, '42', 5);
++%!   assert (! isempty (found));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   h = oo_send (h, "cmd", "keyboard");
++%!   [h, ev] = oo_expect_prompt (h, '^keyboard> $', 10);
++%!   h = oo_send (h, "cmd", "dbcont");
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   h = oo_send (h, "cmd", 'printf ("[%s]\n", kbhit ());');
++%!   [h, ev] = oo_expect_prompt (h, '^kbhit>$', 10);
++%!   h = oo_send (h, "cmd", "Z");
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%!   [h, found] = oo_wait_stdout (h, '\[Z\]', 5);
++%!   assert (! isempty (found));
++%!
++%!   h = oo_clear_events (h);
++%!   h = oo_send (h, "cmd", 'printf ("[%d]\n", double (kbhit ()));');
++%!   [h, ev] = oo_expect_prompt (h, '^kbhit>$', 10);
++%!   h = oo_send (h, "cmd", "");
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%!   [h, found] = oo_wait_stdout (h, '\[10\]', 5);
++%!   assert (! isempty (found));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   h = oo_send (h, "cmd", 'disp ("before"); pause (); disp ("after");');
++%!   [h, ev] = oo_expect_prompt (h, '^press enter to continue$', 10);
++%!   h = oo_send (h, "cmd", "");
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%!   [h, found] = oo_wait_stdout (h, 'before\s*\n\s*after', 5);
++%!   assert (! isempty (found));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   [h, ev] = oo_cmd (h, "pause (0.1)");
++%!   for i = 1:numel (h.events)
++%!     assert (! strcmp (h.events{i}.name, "request-input"));
++%!   endfor
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   h = oo_clear_events (h);
++%!   [h, ev] = oo_cmd (h, 'm = menu ("t", "a", "b"); disp (["menu=" num2str(m)]);');
++%!   [h, found] = oo_wait_stdout (h, 'menu=0', 5);
++%!   assert (! isempty (found));
++%!   names = cellfun (@(e) e.name, h.events, "UniformOutput", false);
++%!   assert (any (strcmp (names, "list-dialog")));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   [h, ev] = oo_cmd (h, '[sel, ok] = listdlg ("ListString", {"a", "b"}); disp (["ok=" num2str(ok) " empty=" num2str(isempty (sel))]);');
++%!   [h, found] = oo_wait_stdout (h, 'ok=0 empty=1', 5);
++%!   assert (! isempty (found));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/interrupt.tst
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/interrupt.tst	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,60 @@
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   h = oo_send (h, "cmd", 'disp ("start"); while true; end');
++%!   [h, found] = oo_wait_stdout (h, "start", 10);
++%!   assert (! isempty (found));
++%!   h = oo_signal (h, 2);
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%!   [h, ev] = oo_cmd (h, 'disp ("alive")');
++%!   [h, found] = oo_wait_stdout (h, "alive", 5);
++%!   assert (! isempty (found));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   h = oo_signal (h, 2);
++%!   h = oo_pump (h, 0.3);
++%!   h = oo_send (h, "cmd", "");
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%!   [h, ev] = oo_cmd (h, 'disp ("alive2")');
++%!   [h, found] = oo_wait_stdout (h, "alive2", 5);
++%!   assert (! isempty (found));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   h = oo_send (h, "cmd", 'r = input ("x? ", "s");');
++%!   [h, ev] = oo_expect_prompt (h, '^x\? $', 10);
++%!   h = oo_signal (h, 2);
++%!   h = oo_pump (h, 0.3);
++%!   h = oo_send (h, "cmd", "");
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%!   [h, ev] = oo_cmd (h, 'disp ("alive3")');
++%!   [h, found] = oo_wait_stdout (h, "alive3", 5);
++%!   assert (! isempty (found));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   h = oo_send (h, "cmd", 'pause ();');
++%!   [h, ev] = oo_expect_prompt (h, '^press enter to continue$', 10);
++%!   h = oo_signal (h, 2);
++%!   h = oo_pump (h, 0.3);
++%!   h = oo_send (h, "cmd", "");
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%!   [h, ev] = oo_cmd (h, 'disp ("alive4")');
++%!   [h, found] = oo_wait_stdout (h, "alive4", 5);
++%!   assert (! isempty (found));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/module.mk
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/module.mk	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,45 @@
++json_link_TEST_FILES = \
++  %reldir%/session.tst \
++  %reldir%/input.tst \
++  %reldir%/interrupt.tst \
++  %reldir%/workspace.tst \
++  %reldir%/output.tst \
++  %reldir%/plot.tst \
++  %reldir%/url.tst \
++  %reldir%/dialogs.tst
++
++TEST_FILES += $(json_link_TEST_FILES)
++
++json_link_EXTRA_DIST = \
++  %reldir%/README.md \
++  %reldir%/oo_host.py \
++  %reldir%/oo_have_python.m \
++  %reldir%/oo_have_gnuplot.m \
++  %reldir%/oo_b64encode.m \
++  %reldir%/oo_b64decode.m \
++  %reldir%/oo_start.m \
++  %reldir%/oo_stop.m \
++  %reldir%/oo_send.m \
++  %reldir%/oo_send_raw.m \
++  %reldir%/oo_signal.m \
++  %reldir%/oo_cmd.m \
++  %reldir%/oo_read_line.m \
++  %reldir%/oo_read_event.m \
++  %reldir%/oo_expect.m \
++  %reldir%/oo_expect_prompt.m \
++  %reldir%/oo_expect_exit.m \
++  %reldir%/oo_prompt_text.m \
++  %reldir%/oo_payload.m \
++  %reldir%/oo_payload_bytes.m \
++  %reldir%/oo_raw.m \
++  %reldir%/oo_mark.m \
++  %reldir%/oo_since.m \
++  %reldir%/oo_clear_events.m \
++  %reldir%/oo_tail.m \
++  %reldir%/oo_wait_stdout.m \
++  %reldir%/oo_wait_stderr.m \
++  %reldir%/oo_pump.m \
++  %reldir%/oo_last_event.m \
++  %reldir%/oo_last_workspace.m
++
++EXTRA_DIST += $(json_link_EXTRA_DIST)
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_b64decode.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_b64decode.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,5 @@
++function data = oo_b64decode (s)
++  # Decode a relay base64 field to a uint8 row vector.
++  data = uint8 (__base64_decode_bytes__ (s));
++  data = data(:).';
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_b64encode.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_b64encode.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,4 @@
++function s = oo_b64encode (data)
++  # Encode uint8 data for the relay's base64 control fields.
++  s = char (base64_encode (uint8 (data)));
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_clear_events.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_clear_events.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,3 @@
++function h = oo_clear_events (h)
++  h.events = {};
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_cmd.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_cmd.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,27 @@
++function [h, ev] = oo_cmd (h, code, want, timeout)
++  % Send a command the way the server does (one cmd message per line) and
++  % wait for the next prompt.
++  if (nargin < 3)
++    want = "line";
++  endif
++  if (nargin < 4)
++    timeout = h.timeout;
++  endif
++  if (iscell (code))
++    lines = code;
++  else
++    if (isempty (code))
++      lines = {""};
++    else
++      lines = strsplit (code, "\n", "CollapseDelimiters", false);
++    endif
++  endif
++  for i = 1:numel (lines)
++    h = oo_send (h, "cmd", lines{i});
++  endfor
++  if (strcmp (want, "any"))
++    [h, ev] = oo_expect_prompt (h, '.*', timeout);
++  else
++    [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', timeout);
++  endif
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_expect.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_expect.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,37 @@
++function [h, ev] = oo_expect (h, name, timeout)
++  % Wait for a socket message with the given name, buffering other socket
++  % messages in h.events.
++  if (nargin < 3)
++    timeout = h.timeout;
++  endif
++  t0 = tic ();
++  while (true)
++    for i = 1:numel (h.events)
++      e = h.events{i};
++      if (strcmp (e.channel, "socket") && strcmp (e.name, name))
++        ev = e;
++        h.events(i) = [];
++        return;
++      endif
++    endfor
++    remaining = timeout - toc (t0);
++    if (remaining <= 0)
++      error ("oo: timed out waiting for socket message '%s'", name);
++    endif
++    [h, e] = oo_read_event (h, remaining);
++    if (strcmp (e.type, "error"))
++      error ("oo: relay error: %s", e.message);
++    elseif (strcmp (e.type, "ready"))
++      continue;
++    elseif (strcmp (e.type, "event") && strcmp (e.channel, "socket"))
++      if (strcmp (e.name, name))
++        ev = e;
++        return;
++      endif
++      h.events{end+1} = e;
++    elseif (strcmp (e.type, "event") && strcmp (e.channel, "exit"))
++      error ("oo: child exited (status %s, signal %s) while waiting for '%s'\n%s", ...
++             num2str (e.status), num2str (e.signal), name, oo_tail (h));
++    endif
++  endwhile
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_expect_exit.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_expect_exit.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,25 @@
++function [h, ev] = oo_expect_exit (h, timeout)
++  if (nargin < 2)
++    timeout = h.timeout;
++  endif
++  if (h.exited)
++    ev = h.exit_event;
++    return;
++  endif
++  t0 = tic ();
++  while (true)
++    remaining = timeout - toc (t0);
++    if (remaining <= 0)
++      error ("oo: timed out waiting for child exit");
++    endif
++    [h, e] = oo_read_event (h, remaining);
++    if (strcmp (e.type, "error"))
++      error ("oo: relay error: %s", e.message);
++    elseif (strcmp (e.type, "event") && strcmp (e.channel, "exit"))
++      ev = e;
++      return;
++    elseif (strcmp (e.type, "event") && strcmp (e.channel, "socket"))
++      h.events{end+1} = e;
++    endif
++  endwhile
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_expect_prompt.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_expect_prompt.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,42 @@
++function [h, ev] = oo_expect_prompt (h, pattern, timeout)
++  % Wait for a request-input message whose decoded prompt matches pattern.
++  if (nargin < 3)
++    timeout = h.timeout;
++  endif
++  t0 = tic ();
++  while (true)
++    for i = 1:numel (h.events)
++      e = h.events{i};
++      if (strcmp (e.channel, "socket") && strcmp (e.name, "request-input"))
++        prompt = oo_prompt_text (e);
++        if (! isempty (regexp (prompt, pattern, "once")))
++          ev = e;
++          h.events(i) = [];
++          return;
++        endif
++      endif
++    endfor
++    remaining = timeout - toc (t0);
++    if (remaining <= 0)
++      error ("oo: timed out waiting for prompt matching '%s'", pattern);
++    endif
++    [h, e] = oo_read_event (h, remaining);
++    if (strcmp (e.type, "error"))
++      error ("oo: relay error: %s", e.message);
++    elseif (strcmp (e.type, "ready"))
++      continue;
++    elseif (strcmp (e.type, "event") && strcmp (e.channel, "socket"))
++      if (strcmp (e.name, "request-input"))
++        prompt = oo_prompt_text (e);
++        if (! isempty (regexp (prompt, pattern, "once")))
++          ev = e;
++          return;
++        endif
++      endif
++      h.events{end+1} = e;
++    elseif (strcmp (e.type, "event") && strcmp (e.channel, "exit"))
++      error ("oo: child exited (status %s, signal %s) while waiting for prompt\n%s", ...
++             num2str (e.status), num2str (e.signal), oo_tail (h));
++    endif
++  endwhile
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_have_gnuplot.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_have_gnuplot.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,4 @@
++function tf = oo_have_gnuplot ()
++  [status, ~] = system ("gnuplot --version");
++  tf = (status == 0);
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_have_python.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_have_python.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,9 @@
++function tf = oo_have_python ()
++  # True if a usable Python 3 interpreter is available for the test relay.
++  py = getenv ("OCTAVE_JSON_TEST_PYTHON");
++  if (isempty (py))
++    py = "python3";
++  endif
++  [status, out] = system (sprintf ('%s -c "import sys; print(sys.version_info[0])"', py));
++  tf = (status == 0 && ! isempty (strfind (out, "3")));
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_host.py
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_host.py	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,469 @@
++#!/usr/bin/env python3
++"""Small stand-in for Octave Online's back-octave/host.c.
++
++The relay owns the UNIX socket and the child Octave process.  It speaks a
++line-oriented JSON protocol on stdin/stdout so that the Octave test helpers
++can drive a child process without needing an Octave socket API.
++
++All payloads from the child (socket messages, stdout and stderr) are base64
++encoded before they are put in a relay event.  JSON-C deliberately permits
++non-UTF-8 strings, so treating these streams as text would corrupt them.
++
++The dialog events are answered automatically with the fixed answers the
++production server sends.  request-url is left for the test to answer.
++"""
++
++import argparse
++import base64
++import errno
++import json
++import os
++import select
++import selectors
++import shutil
++import signal
++import socket
++import subprocess
++import sys
++import tempfile
++import time
++
++
++# Fixed answers sent by back-master/src/octave-session.js.
++AUTO_ANSWERS = {
++    "confirm-shutdown": ("confirm-shutdown-answer", True),
++    "prompt-new-edit-file": ("prompt-new-edit-file-answer", True),
++    "question-dialog": ("question-dialog-answer", ""),
++    "list-dialog": ("list-dialog-answer", [[], 0]),
++    "input-dialog": ("input-dialog-answer", []),
++    "file-dialog": ("file-dialog-answer", []),
++}
++
++
++def b64(data):
++    return base64.b64encode(data).decode("ascii")
++
++
++def send_json(obj):
++    sys.stdout.write(json.dumps(obj, ensure_ascii=True, separators=(",", ":")) + "\n")
++    sys.stdout.flush()
++
++
++def json_end(buf):
++    """Return the end offset of the first complete JSON value in buf."""
++    depth = 0
++    in_string = False
++    escaped = False
++    for i, byte in enumerate(buf):
++        if in_string:
++            if escaped:
++                escaped = False
++            elif byte == 0x5C:  # backslash
++                escaped = True
++            elif byte == 0x22:  # quote
++                in_string = False
++        else:
++            if byte == 0x22:
++                in_string = True
++            elif byte in (0x5B, 0x7B):  # [ {
++                depth += 1
++            elif byte in (0x5D, 0x7D):  # ] }
++                depth -= 1
++                if depth == 0:
++                    return i + 1
++    return None
++
++
++class Relay:
++    def __init__(self, args):
++        self.args = args
++        self.timeout = args.timeout
++        self.deadline = time.monotonic() + self.timeout
++        self.tempdir = tempfile.mkdtemp(prefix="oo-json-link-")
++        self.workdir = os.path.join(self.tempdir, "work")
++        os.makedirs(self.workdir)
++        self.sock_path = os.path.join(self.tempdir, "sock")
++        self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
++        self.listener.bind(self.sock_path)
++        self.listener.listen(1)
++        self.listener.setblocking(False)
++        self.conn = None
++        self.socket_buf = b""
++        self.stdin_buf = b""
++        self.proc = None
++        self.stdout_open = True
++        self.stderr_open = True
++        self.closed = False
++        self.selector = selectors.DefaultSelector()
++
++    def start_child(self):
++        env = os.environ.copy()
++        env["GNUTERM"] = "svg"
++        argv = [
++            self.args.executable,
++            "--json-sock", self.sock_path,
++            "--interactive",
++            "--quiet",
++            "--no-window-system",
++            "--json-max-len", str(self.args.max_len),
++            "--no-init-file",
++            "--no-history",
++        ]
++        self.proc = subprocess.Popen(
++            argv,
++            cwd=self.workdir,
++            env=env,
++            stdin=subprocess.DEVNULL,
++            stdout=subprocess.PIPE,
++            stderr=subprocess.PIPE,
++            start_new_session=True,
++        )
++        send_json({
++            "type": "ready",
++            "cwd": self.workdir,
++            "tmpdir": self.tempdir,
++            "pid": self.proc.pid,
++        })
++
++    def register(self):
++        self.selector.register(0, selectors.EVENT_READ, "stdin")
++        self.selector.register(self.listener.fileno(), selectors.EVENT_READ, "listener")
++        self.selector.register(self.proc.stdout.fileno(), selectors.EVENT_READ, "stdout")
++        self.selector.register(self.proc.stderr.fileno(), selectors.EVENT_READ, "stderr")
++
++    def unregister_stdout(self):
++        if self.stdout_open:
++            try:
++                self.selector.unregister(self.proc.stdout.fileno())
++            except Exception:
++                pass
++            self.stdout_open = False
++
++    def unregister_stderr(self):
++        if self.stderr_open:
++            try:
++                self.selector.unregister(self.proc.stderr.fileno())
++            except Exception:
++                pass
++            self.stderr_open = False
++
++    def accept(self):
++        if self.conn is not None:
++            # host.c ignores a second connection
++            try:
++                extra, _ = self.listener.accept()
++                extra.close()
++            except BlockingIOError:
++                pass
++            return
++        try:
++            self.conn, _ = self.listener.accept()
++            self.conn.setblocking(False)
++        except BlockingIOError:
++            return
++        try:
++            self.selector.unregister(self.listener.fileno())
++        except Exception:
++            pass
++        self.selector.register(self.conn.fileno(), selectors.EVENT_READ, "socket")
++
++    def read_socket(self):
++        try:
++            data = self.conn.recv(65536)
++        except BlockingIOError:
++            return
++        except OSError as exc:
++            send_json({"type": "error", "message": "socket read: %s" % exc})
++            self.terminate()
++            return
++        if not data:
++            try:
++                self.selector.unregister(self.conn.fileno())
++            except Exception:
++                pass
++            self.conn.close()
++            self.conn = None
++            return
++        self.socket_buf += data
++        while True:
++            end = json_end(self.socket_buf)
++            if end is None:
++                break
++            raw = self.socket_buf[:end]
++            self.socket_buf = self.socket_buf[end:]
++            self.emit_socket_message(raw)
++
++    def emit_socket_message(self, raw):
++        try:
++            text = raw.decode("utf-8", "surrogateescape")
++            msg = json.loads(text)
++        except Exception as exc:
++            send_json({
++                "type": "error",
++                "message": "invalid JSON from child: %s" % exc,
++                "raw_b64": b64(raw),
++            })
++            return
++        if (not isinstance(msg, list) or len(msg) != 2
++                or not isinstance(msg[0], str)):
++            send_json({
++                "type": "error",
++                "message": "malformed message from child",
++                "raw_b64": b64(raw),
++            })
++            return
++        name = msg[0]
++        try:
++            payload = json.dumps(
++                msg[1], ensure_ascii=False, separators=(",", ":")
++            ).encode("utf-8", "surrogateescape")
++        except Exception:
++            payload = b""
++        send_json({
++            "type": "event",
++            "channel": "socket",
++            "name": name,
++            "payload_b64": b64(payload),
++            "raw_b64": b64(raw),
++        })
++        if self.args.auto_answers and name in AUTO_ANSWERS:
++            answer_name, answer_value = AUTO_ANSWERS[name]
++            self.send_message(answer_name, answer_value)
++
++    def read_pipe(self, which):
++        stream = self.proc.stdout if which == "stdout" else self.proc.stderr
++        try:
++            data = os.read(stream.fileno(), 65536)
++        except BlockingIOError:
++            return
++        except OSError:
++            data = b""
++        if not data:
++            if which == "stdout":
++                self.unregister_stdout()
++            else:
++                self.unregister_stderr()
++            return
++        send_json({
++            "type": "event",
++            "channel": which,
++            "data_b64": b64(data),
++        })
++
++    def write_socket(self, data):
++        if self.conn is None:
++            send_json({"type": "error", "message": "child is not connected to the socket"})
++            return
++        view = memoryview(data)
++        while view:
++            try:
++                n = self.conn.send(view)
++            except BlockingIOError:
++                select.select([], [self.conn.fileno()], [], 1.0)
++                continue
++            except OSError as exc:
++                send_json({"type": "error", "message": "socket write: %s" % exc})
++                self.terminate()
++                return
++            view = view[n:]
++
++    def send_message(self, name, payload):
++        data = json.dumps(
++            [name, payload], ensure_ascii=False, separators=(",", ":")
++        ).encode("utf-8", "surrogateescape")
++        self.write_socket(data)
++
++    def handle_control(self, line):
++        try:
++            msg = json.loads(line.decode("utf-8", "surrogateescape"))
++        except Exception as exc:
++            send_json({"type": "error", "message": "invalid control line: %s" % exc})
++            return
++        op = msg.get("op")
++        self.deadline = time.monotonic() + self.timeout
++        if op == "send":
++            self.send_message(msg.get("name"), msg.get("payload"))
++        elif op == "raw":
++            self.write_socket(base64.b64decode(msg.get("b64", "")))
++        elif op == "signal":
++            self.signal_child(int(msg.get("signum", signal.SIGINT)))
++        elif op == "shutdown":
++            self.terminate()
++        else:
++            send_json({"type": "error", "message": "unknown control op: %r" % op})
++
++    def signal_child(self, signum):
++        if self.proc is None or self.proc.poll() is not None:
++            return
++        try:
++            # The build-tree run-octave script may have started a child in the
++            # same session.  Signalling the group mirrors the host's intent and
++            # also works after run-octave has exec'd the final binary.
++            os.killpg(self.proc.pid, signum)
++        except ProcessLookupError:
++            pass
++        except Exception:
++            try:
++                self.proc.send_signal(signum)
++            except Exception:
++                pass
++
++    def terminate(self):
++        if self.proc is not None and self.proc.poll() is None:
++            try:
++                os.killpg(self.proc.pid, signal.SIGKILL)
++            except Exception:
++                try:
++                    self.proc.kill()
++                except Exception:
++                    pass
++        self.shutdown()
++
++    def shutdown(self):
++        if self.closed:
++            return
++        self.closed = True
++        try:
++            if self.conn is not None:
++                self.conn.close()
++        except Exception:
++            pass
++        try:
++            self.listener.close()
++        except Exception:
++            pass
++        try:
++            self.selector.close()
++        except Exception:
++            pass
++        if self.proc is not None:
++            try:
++                self.proc.wait(timeout=5.0)
++            except subprocess.TimeoutExpired:
++                try:
++                    self.proc.kill()
++                    self.proc.wait(timeout=5.0)
++                except Exception:
++                    pass
++            try:
++                self.proc.stdout.close()
++            except Exception:
++                pass
++            try:
++                self.proc.stderr.close()
++            except Exception:
++                pass
++        shutil.rmtree(self.tempdir, ignore_errors=True)
++        sys.stdout.flush()
++
++    def drain_and_emit_exit(self):
++        if self.proc is None:
++            return
++        # Drain pipes that may still contain data written before exit.
++        for which in ("stdout", "stderr"):
++            stream = self.proc.stdout if which == "stdout" else self.proc.stderr
++            if stream is None:
++                continue
++            while True:
++                try:
++                    data = os.read(stream.fileno(), 65536)
++                except OSError:
++                    break
++                if not data:
++                    break
++                send_json({
++                    "type": "event",
++                    "channel": which,
++                    "data_b64": b64(data),
++                })
++        if self.conn is not None:
++            try:
++                self.selector.unregister(self.conn.fileno())
++            except Exception:
++                pass
++            while True:
++                try:
++                    data = self.conn.recv(65536)
++                except (BlockingIOError, OSError):
++                    break
++                if not data:
++                    break
++                self.socket_buf += data
++            data = self.socket_buf
++            while True:
++                end = json_end(data)
++                if end is None:
++                    break
++                raw = data[:end]
++                data = data[end:]
++                self.emit_socket_message(raw)
++            self.socket_buf = data
++        returncode = self.proc.returncode
++        term_signal = -returncode if returncode is not None and returncode < 0 else None
++        send_json({
++            "type": "event",
++            "channel": "exit",
++            "status": returncode,
++            "signal": term_signal,
++        })
++
++    def run(self):
++        self.start_child()
++        self.register()
++        try:
++            while True:
++                if self.proc.poll() is not None:
++                    self.drain_and_emit_exit()
++                    break
++                if time.monotonic() > self.deadline:
++                    send_json({
++                        "type": "error",
++                        "message": "relay timeout after %.1f seconds" % self.timeout,
++                    })
++                    self.terminate()
++                    break
++                events = self.selector.select(timeout=0.1)
++                for key, _ in events:
++                    kind = key.data
++                    if kind == "stdin":
++                        try:
++                            chunk = os.read(0, 65536)
++                        except BlockingIOError:
++                            continue
++                        if not chunk:
++                            self.terminate()
++                            return
++                        self.stdin_buf += chunk
++                        while b"\n" in self.stdin_buf:
++                            line, self.stdin_buf = self.stdin_buf.split(b"\n", 1)
++                            if line.strip():
++                                self.handle_control(line)
++                    elif kind == "listener":
++                        self.accept()
++                    elif kind == "socket":
++                        self.read_socket()
++                    elif kind == "stdout":
++                        self.read_pipe("stdout")
++                    elif kind == "stderr":
++                        self.read_pipe("stderr")
++                if self.proc.poll() is not None:
++                    self.drain_and_emit_exit()
++                    break
++        finally:
++            self.shutdown()
++
++
++def main():
++    parser = argparse.ArgumentParser()
++    parser.add_argument("--executable", required=True)
++    parser.add_argument("--max-len", type=int, default=1000000)
++    parser.add_argument("--timeout", type=float, default=30.0)
++    parser.add_argument("--no-auto-answers", dest="auto_answers",
++                        action="store_false", default=True)
++    args = parser.parse_args()
++    relay = Relay(args)
++    relay.run()
++
++
++if __name__ == "__main__":
++    main()
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_last_event.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_last_event.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,11 @@
++function ev = oo_last_event (h, name)
++  % Return the most recent buffered socket event with the given name.
++  ev = [];
++  for i = numel (h.events):-1:1
++    if (strcmp (h.events{i}.name, name))
++      ev = h.events{i};
++      return;
++    endif
++  endfor
++  error ("oo: no buffered '%s' event", name);
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_last_workspace.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_last_workspace.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,4 @@
++function ws = oo_last_workspace (h)
++  % Return the workspace entries from the most recent set-workspace event.
++  ws = oo_payload (oo_last_event (h, "set-workspace")).ws;
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_mark.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_mark.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,5 @@
++function m = oo_mark (h)
++  m = struct ("events", numel (h.events), ...
++              "stdout", numel (h.stdout), ...
++              "stderr", numel (h.stderr));
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_payload.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_payload.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,7 @@
++function val = oo_payload (ev)
++  % Decode and JSON-decode an event's payload.  Only use this for valid UTF-8
++  % payloads; use oo_payload_bytes for binary or non-UTF-8 data.
++  bytes = oo_b64decode (ev.payload_b64);
++  txt = char (bytes);
++  val = jsondecode (txt);
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_payload_bytes.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_payload_bytes.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,4 @@
++function bytes = oo_payload_bytes (ev)
++  % Raw bytes of the event's JSON payload encoding.
++  bytes = oo_b64decode (ev.payload_b64);
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_prompt_text.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_prompt_text.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,11 @@
++function prompt = oo_prompt_text (ev)
++  % Decode the prompt string from a request-input event.
++  raw = oo_b64decode (ev.payload_b64);
++  try
++    txt = char (raw);
++    val = jsondecode (txt);
++    prompt = val;
++  catch
++    prompt = char (raw);
++  end_try_catch
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_pump.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_pump.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,24 @@
++function h = oo_pump (h, seconds)
++  % Collect relay records for up to seconds without requiring any particular
++  % message.  Useful to make sure nothing else is pending.
++  t0 = tic ();
++  while (true)
++    remaining = seconds - toc (t0);
++    if (remaining <= 0)
++      return;
++    endif
++    try
++      [h, e] = oo_read_event (h, remaining);
++    catch err
++      if (! isempty (strfind (err.message, "timed out")))
++        return;
++      endif
++      rethrow (err);
++    end_try_catch
++    if (strcmp (e.type, "error"))
++      error ("oo: relay error: %s", e.message);
++    elseif (strcmp (e.type, "event") && strcmp (e.channel, "socket"))
++      h.events{end+1} = e;
++    endif
++  endwhile
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_raw.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_raw.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,4 @@
++function raw = oo_raw (ev)
++  % Complete raw message bytes as sent by the child on the socket.
++  raw = oo_b64decode (ev.raw_b64);
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_read_event.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_read_event.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,32 @@
++function [h, ev] = oo_read_event (h, timeout)
++  % Read and decode one relay record, accumulating stdout/stderr.
++  if (nargin < 2)
++    timeout = h.timeout;
++  endif
++  [h, line, got] = oo_read_line (h, timeout);
++  try
++    ev = jsondecode (line);
++  catch err
++    error ("oo: could not decode relay line: %s", err.message);
++  end_try_catch
++  if (! isstruct (ev) || ! isfield (ev, "type"))
++    error ("oo: malformed relay record: %s", line);
++  endif
++  if (strcmp (ev.type, "event"))
++    if (! isfield (ev, "channel"))
++      error ("oo: relay event without channel");
++    endif
++    ch = ev.channel;
++    if (strcmp (ch, "stdout") || strcmp (ch, "stderr"))
++      data = oo_b64decode (ev.data_b64);
++      if (strcmp (ch, "stdout"))
++        h.stdout = [h.stdout, data];
++      else
++        h.stderr = [h.stderr, data];
++      endif
++    elseif (strcmp (ch, "exit"))
++      h.exited = true;
++      h.exit_event = ev;
++    endif
++  endif
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_read_line.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_read_line.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,53 @@
++function [h, line, got] = oo_read_line (h, timeout)
++  % Read one newline-terminated line from the Python relay without blocking.
++  got = false;
++  line = "";
++  if (nargin < 2)
++    timeout = h.timeout;
++  endif
++  t0 = tic ();
++  EAGAIN = errno ("EAGAIN");
++  while (true)
++    if (! isempty (h.rbuf))
++      idx = find (h.rbuf == 10, 1);
++      if (! isempty (idx))
++        line = char (h.rbuf(1:idx-1));
++        h.rbuf = h.rbuf(idx+1:end);
++        got = true;
++        return;
++      endif
++    endif
++    if (h.eof)
++      if (! isempty (h.rbuf))
++        line = char (h.rbuf);
++        h.rbuf = uint8 ([]);
++        got = true;
++        return;
++      endif
++      error ("oo: relay output closed unexpectedly");
++    endif
++    if (toc (t0) > timeout)
++      error ("oo: timed out waiting for relay output");
++    endif
++    errno (0);
++    [data, count] = fread (h.out_fid, Inf, "uint8");
++    e = errno ();
++    if (count > 0)
++      % A non-blocking read that reached EAGAIN after returning data leaves
++      % the stream error/eof state set; clear it before the next read.
++      fclear (h.out_fid);
++      h.rbuf = [h.rbuf, data(:).'];
++      continue;
++    endif
++    fclear (h.out_fid);
++    if (e == EAGAIN || e == 11)
++      pause (0.005);
++    elseif (e == 0)
++      % A non-blocking pipe reports EAGAIN when empty, so no error and no
++      % bytes means the relay closed its output.
++      h.eof = true;
++    else
++      error ("oo: read from relay failed: errno %d", e);
++    endif
++  endwhile
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_send.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_send.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,10 @@
++function h = oo_send (h, name, payload)
++  % Send a named message to the child over the Unix socket.
++  msg = struct ();
++  msg.op = "send";
++  msg.name = name;
++  msg.payload = payload;
++  line = jsonencode (msg);
++  fputs (h.in_fid, [line "\n"]);
++  fflush (h.in_fid);
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_send_raw.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_send_raw.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,7 @@
++function h = oo_send_raw (h, data)
++  % Send raw bytes to the child socket, for framing tests.
++  msg = struct ("op", "raw", "b64", oo_b64encode (uint8 (data)));
++  line = jsonencode (msg);
++  fputs (h.in_fid, [line "\n"]);
++  fflush (h.in_fid);
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_signal.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_signal.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,9 @@
++function h = oo_signal (h, signum)
++  if (nargin < 2)
++    signum = 2;
++  endif
++  msg = struct ("op", "signal", "signum", signum);
++  line = jsonencode (msg);
++  fputs (h.in_fid, [line "\n"]);
++  fflush (h.in_fid);
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_since.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_since.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,9 @@
++function res = oo_since (h, mark)
++  if (mark.events < numel (h.events))
++    res.events = h.events(mark.events+1:end);
++  else
++    res.events = {};
++  endif
++  res.stdout = h.stdout(mark.stdout+1:end);
++  res.stderr = h.stderr(mark.stderr+1:end);
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_start.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_start.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,73 @@
++function h = oo_start (varargin)
++  % Start a child octave through oo_host.py and wait for its first prompt.
++  opts = struct ("max_len", 1000000, "timeout", 60, ...
++                 "auto_answers", true, "python", "", "executable", "");
++  for i = 1:2:numel (varargin)
++    opts.(varargin{i}) = varargin{i+1};
++  endfor
++  py = opts.python;
++  if (isempty (py))
++    py = getenv ("OCTAVE_JSON_TEST_PYTHON");
++  endif
++  if (isempty (py))
++    py = "python3";
++  endif
++  exe = opts.executable;
++  if (isempty (exe))
++    exe = getenv ("OCTAVE_JSON_TEST_EXECUTABLE");
++  endif
++  if (isempty (exe))
++    error ("oo_start: set OCTAVE_JSON_TEST_EXECUTABLE or pass 'executable'");
++  endif
++  relay = fullfile (fileparts (mfilename ("fullpath")), "oo_host.py");
++  if (! exist (relay, "file"))
++    error ("oo_start: relay script not found: %s", relay);
++  endif
++  args = {relay, "--executable", exe, ...
++          "--max-len", num2str(opts.max_len), ...
++          "--timeout", num2str(opts.timeout)};
++  if (! opts.auto_answers)
++    args{end+1} = "--no-auto-answers";
++  endif
++  [in_fid, out_fid, pid] = popen2 (py, args);
++  h.in_fid = in_fid;
++  h.out_fid = out_fid;
++  h.pid = pid;
++  h.timeout = opts.timeout;
++  h.max_len = opts.max_len;
++  h.rbuf = uint8 ([]);
++  h.stdout = uint8 ([]);
++  h.stderr = uint8 ([]);
++  h.events = {};
++  h.eof = false;
++  h.exited = false;
++  h.exit_event = [];
++  h.tmpdir = "";
++  h.cwd = "";
++  h.relay_pid = 0;
++  t0 = tic ();
++  while (true)
++    remaining = opts.timeout - toc (t0);
++    if (remaining <= 0)
++      oo_stop (h);
++      error ("oo_start: timed out waiting for relay ready");
++    endif
++    [h, e] = oo_read_event (h, remaining);
++    if (strcmp (e.type, "ready"))
++      h.tmpdir = e.tmpdir;
++      h.cwd = e.cwd;
++      h.relay_pid = e.pid;
++      break;
++    elseif (strcmp (e.type, "error"))
++      oo_stop (h);
++      error ("oo_start: relay error: %s", e.message);
++    endif
++  endwhile
++  try
++    [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', opts.timeout);
++  catch err
++    oo_stop (h);
++    rethrow (err);
++  end_try_catch
++  h.first_prompt = ev;
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_stop.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_stop.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,21 @@
++function oo_stop (h)
++  % Close the relay and reap it.
++  try
++    if (isfield (h, "in_fid") && h.in_fid >= 0)
++      fclose (h.in_fid);
++    endif
++  catch
++  end_try_catch
++  try
++    if (isfield (h, "out_fid") && h.out_fid >= 0)
++      fclose (h.out_fid);
++    endif
++  catch
++  end_try_catch
++  try
++    if (isfield (h, "pid") && h.pid > 0)
++      waitpid (h.pid);
++    endif
++  catch
++  end_try_catch
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_tail.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_tail.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,12 @@
++function s = oo_tail (h)
++  % Short diagnostic of child output.
++  out = char (h.stdout);
++  err = char (h.stderr);
++  if (numel (out) > 2000)
++    out = out(end-1999:end);
++  endif
++  if (numel (err) > 2000)
++    err = err(end-1999:end);
++  endif
++  s = sprintf ("stdout: %s\nstderr: %s", out, err);
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_wait_stderr.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_wait_stderr.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,30 @@
++function [h, found] = oo_wait_stderr (h, pattern, timeout)
++  if (nargin < 3)
++    timeout = h.timeout;
++  endif
++  t0 = tic ();
++  while (true)
++    txt = char (h.stderr);
++    found = regexp (txt, pattern, "once");
++    if (! isempty (found))
++      return;
++    endif
++    remaining = timeout - toc (t0);
++    if (remaining <= 0)
++      error ("oo: timed out waiting for stderr matching '%s'\n%s", pattern, oo_tail (h));
++    endif
++    [h, e] = oo_read_event (h, remaining);
++    if (strcmp (e.type, "error"))
++      error ("oo: relay error: %s", e.message);
++    elseif (strcmp (e.type, "event") && strcmp (e.channel, "socket"))
++      h.events{end+1} = e;
++    elseif (strcmp (e.type, "event") && strcmp (e.channel, "exit"))
++      txt = char (h.stderr);
++      found = regexp (txt, pattern, "once");
++      if (! isempty (found))
++        return;
++      endif
++      error ("oo: child exited while waiting for stderr matching '%s'\n%s", pattern, oo_tail (h));
++    endif
++  endwhile
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/oo_wait_stdout.m
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/oo_wait_stdout.m	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,30 @@
++function [h, found] = oo_wait_stdout (h, pattern, timeout)
++  if (nargin < 3)
++    timeout = h.timeout;
++  endif
++  t0 = tic ();
++  while (true)
++    txt = char (h.stdout);
++    found = regexp (txt, pattern, "once");
++    if (! isempty (found))
++      return;
++    endif
++    remaining = timeout - toc (t0);
++    if (remaining <= 0)
++      error ("oo: timed out waiting for stdout matching '%s'\n%s", pattern, oo_tail (h));
++    endif
++    [h, e] = oo_read_event (h, remaining);
++    if (strcmp (e.type, "error"))
++      error ("oo: relay error: %s", e.message);
++    elseif (strcmp (e.type, "event") && strcmp (e.channel, "socket"))
++      h.events{end+1} = e;
++    elseif (strcmp (e.type, "event") && strcmp (e.channel, "exit"))
++      txt = char (h.stdout);
++      found = regexp (txt, pattern, "once");
++      if (! isempty (found))
++        return;
++      endif
++      error ("oo: child exited while waiting for stdout matching '%s'\n%s", pattern, oo_tail (h));
++    endif
++  endwhile
++endfunction
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/output.tst
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/output.tst	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,82 @@
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   [h, ev] = oo_cmd (h, 'warning ("abc")');
++%!   pl = oo_payload (oo_last_event (h, "display-warning"));
++%!   assert (strcmp (pl.message, "abc"));
++%!   assert (strcmp (pl.formatted, "warning: abc\n"));
++%!   assert (isempty (pl.id));
++%!
++%!   h = oo_clear_events (h);
++%!   [h, ev] = oo_cmd (h, 'warning ("My:id", "hello %d", 5)');
++%!   pl = oo_payload (oo_last_event (h, "display-warning"));
++%!   assert (strcmp (pl.id, "My:id"));
++%!   assert (strcmp (pl.message, "hello 5"));
++%!
++%!   h = oo_clear_events (h);
++%!   [h, ev] = oo_cmd (h, 'warning ("off", "My:id"); warning ("My:id", "suppressed")');
++%!   names = cellfun (@(e) e.name, h.events, "UniformOutput", false);
++%!   assert (! any (strcmp (names, "display-warning")));
++%!   [h, ev] = oo_cmd (h, 'warning ("on", "My:id")');
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   [h, ev] = oo_cmd (h, 'function wf (); warning ("inside"); endfunction; wf ()');
++%!   pl = oo_payload (oo_last_event (h, "display-warning"));
++%!   assert (strcmp (pl.message, "inside"));
++%!   [h, found] = oo_wait_stderr (h, "called from", 5);
++%!   assert (! isempty (found));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   [h, ev] = oo_cmd (h, 'error ("abc")');
++%!   pl = oo_payload (oo_last_event (h, "display-exception"));
++%!   assert (! isempty (strfind (pl.ee_str, "error: abc")));
++%!
++%!   h = oo_clear_events (h);
++%!   [h, ev] = oo_cmd (h, 'function ef (); error ("in f"); endfunction; ef ()');
++%!   pl = oo_payload (oo_last_event (h, "display-exception"));
++%!   assert (! isempty (strfind (pl.ee_str, "error: in f")));
++%!   assert (! isempty (strfind (pl.ee_str, "called from")));
++%!
++%!   h = oo_clear_events (h);
++%!   [h, ev] = oo_cmd (h, '1 + * 2');
++%!   pl = oo_payload (oo_last_event (h, "display-exception"));
++%!   assert (! isempty (strfind (pl.ee_str, "parse error")));
++%!
++%!   h = oo_clear_events (h);
++%!   [h, ev] = oo_cmd (h, 'nonexistent_fn_xyz (1)');
++%!   pl = oo_payload (oo_last_event (h, "display-exception"));
++%!   assert (! isempty (strfind (pl.ee_str, "nonexistent_fn_xyz")));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   [h, ev] = oo_cmd (h, "clc");
++%!   assert (! isempty (oo_last_event (h, "clear-screen")));
++%!
++%!   h = oo_clear_events (h);
++%!   [h, ev] = oo_cmd (h, 'doc sin');
++%!   pl = oo_payload (oo_last_event (h, "show-doc"));
++%!   assert (! isempty (strfind (pl, "sin")));
++%!
++%!   h = oo_clear_events (h);
++%!   td = tempname ();
++%!   [h, ev] = oo_cmd (h, sprintf ('mkdir ("%s"); cd ("%s")', td, td));
++%!   pl = oo_payload (oo_last_event (h, "change-directory"));
++%!   assert (! isempty (strfind (pl.dir, td)));
++%!   [h, ev] = oo_cmd (h, sprintf ('cd ("%s"); rmdir ("%s")', h.cwd, td));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/plot.tst
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/plot.tst	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,40 @@
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python () && oo_have_gnuplot ()
++%! h = oo_start ("timeout", 30);
++%! unwind_protect
++%!   [h, ev] = oo_cmd (h, 'printf ("dest=%d gnuterm=%s\n", __event_manager_plot_destination__ (), getenv ("GNUTERM"));');
++%!   [h, found] = oo_wait_stdout (h, 'dest=1 gnuterm=svg', 5);
++%!   assert (! isempty (found));
++%!
++%!   h = oo_clear_events (h);
++%!   [h, ev] = oo_cmd (h, 'plot (1:3)');
++%!   pl = oo_payload (oo_last_event (h, "show-static-plot"));
++%!   assert (strcmp (pl.term, "svg"));
++%!   assert (! isempty (strfind (pl.content, "<svg")));
++%!   assert (pl.command_number == str2double (regexp (oo_prompt_text (ev), '\d+', 'match', 'once')));
++%!
++%!   h = oo_clear_events (h);
++%!   [h, ev] = oo_cmd (h, 'figure (2); plot (2:3)');
++%!   pl = oo_payload (oo_last_event (h, "show-static-plot"));
++%!   assert (! isempty (strfind (pl.content, "<svg")));
++%!
++%!   h = oo_clear_events (h);
++%!   [h, ev] = oo_cmd (h, 'figure (3); imagesc (magic (4));');
++%!   pl = oo_payload (oo_last_event (h, "show-static-plot"));
++%!   assert (! isempty (strfind (pl.content, "data:image/png;base64,")));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python () && oo_have_gnuplot ()
++%! h = oo_start ("timeout", 30, "max_len", 400);
++%! unwind_protect
++%!   [h, ev] = oo_cmd (h, 'plot (1:3)');
++%!   pl = oo_payload (oo_last_event (h, "message-too-long"));
++%!   assert (strcmp (pl.name, "show-static-plot"));
++%!   assert (pl.max_length, 400);
++%!   assert (pl.length > 400);
++%!   names = cellfun (@(e) e.name, h.events, "UniformOutput", false);
++%!   assert (! any (strcmp (names, "show-static-plot")));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/session.tst
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/session.tst	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,139 @@
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   p = oo_prompt_text (h.first_prompt);
++%!   assert (! isempty (regexp (p, '^octave:1>\s*$')));
++%!
++%!   h = oo_clear_events (h);
++%!   [h, ev] = oo_cmd (h, "x = 1;");
++%!   assert (! isempty (regexp (oo_prompt_text (ev), '^octave:2>\s*$')));
++%!   assert (numel (h.events) == 1);
++%!   assert (strcmp (h.events{1}.name, "set-workspace"));
++%!
++%!   h = oo_clear_events (h);
++%!   [h, ev] = oo_cmd (h, "");
++%!   assert (! isempty (regexp (oo_prompt_text (ev), '^octave:2>\s*$')));
++%!
++%!   h = oo_clear_events (h);
++%!   [h, ev] = oo_cmd (h, "x = x + 1;");
++%!   assert (! isempty (regexp (oo_prompt_text (ev), '^octave:3>\s*$')));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   m = oo_mark (h);
++%!   [h, ev] = oo_cmd (h, "disp (42)");
++%!   [h, found] = oo_wait_stdout (h, '42', 5);
++%!   assert (! isempty (found));
++%!   assert (! isempty (strfind (char (oo_since (h, m).stdout), "42")));
++%!
++%!   h = oo_clear_events (h);
++%!   [h, ev] = oo_cmd (h, 'error ("boom")');
++%!   [h, de] = oo_expect (h, "display-exception", 5);
++%!   pl = oo_payload (de);
++%!   assert (! isempty (strfind (pl.ee_str, "error: boom")));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   h = oo_clear_events (h);
++%!   raw = '["cmd","for i=1:2"]["cmd","disp(i)"]["cmd","end"]';
++%!   h = oo_send_raw (h, raw);
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%!   assert (! isempty (regexp (oo_prompt_text (ev), '^octave:\d+>\s*$')));
++%!   [h, found] = oo_wait_stdout (h, '1\s*\n\s*2', 5);
++%!   assert (! isempty (found));
++%!   for i = 1:numel (h.events)
++%!     assert (! strcmp (h.events{i}.name, "request-input"));
++%!   endfor
++%!
++%!   h = oo_clear_events (h);
++%!   raw = ['["cmd","function r = f()"]' ...
++%!          '["cmd","r = 7;"]' ...
++%!          '["cmd","endfunction"]' ...
++%!          '["cmd","disp(f())"]'];
++%!   h = oo_send_raw (h, raw);
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%!   [h, found] = oo_wait_stdout (h, '7', 5);
++%!   assert (! isempty (found));
++%!   for i = 1:numel (h.events)
++%!     assert (! strcmp (h.events{i}.name, "request-input"));
++%!   endfor
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   h = oo_clear_events (h);
++%!   [h, ev] = oo_cmd (h, "for i=1:3", "any", 10);
++%!   p = oo_prompt_text (ev);
++%!   assert (strcmp (p, "> "));
++%!   assert (isempty (regexp (p, '^octave:\d+>')));
++%!
++%!   [h, ev] = oo_cmd (h, "disp (i)", "any", 10);
++%!   assert (strcmp (oo_prompt_text (ev), "> "));
++%!
++%!   [h, ev] = oo_cmd (h, "end", "line", 10);
++%!   assert (! isempty (regexp (oo_prompt_text (ev), '^octave:\d+>\s*$')));
++%!   [h, found] = oo_wait_stdout (h, '1\s*\n\s*2\s*\n\s*3', 5);
++%!   assert (! isempty (found));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   h = oo_clear_events (h);
++%!   h = oo_send_raw (h, '["cmd","disp(11)"]["cmd","disp(22)"]');
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%!   [h, found] = oo_wait_stdout (h, '11\s*\n\s*22', 5);
++%!   assert (! isempty (found));
++%!   for i = 1:numel (h.events)
++%!     assert (! strcmp (h.events{i}.name, "request-input"));
++%!   endfor
++%!
++%!   h = oo_clear_events (h);
++%!   h = oo_send_raw (h, '["cmd","disp(33');
++%!   h = oo_send_raw (h, '1)"]');
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%!   [h, found] = oo_wait_stdout (h, '331', 5);
++%!   assert (! isempty (found));
++%!
++%!   long_code = 'disp ("1234567890123456789012345678901234567890")';
++%!   [h, ev] = oo_cmd (h, long_code);
++%!   [h, found] = oo_wait_stdout (h, '1234567890123456789012345678901234567890', 5);
++%!   assert (! isempty (found));
++%!
++%!   utf8_code = 'disp ("héllo")';
++%!   [h, ev] = oo_cmd (h, utf8_code);
++%!   [h, found] = oo_wait_stdout (h, 'héllo', 5);
++%!   assert (! isempty (found));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   [h, ev] = oo_cmd (h, 'fprintf ("GUI=%d FORK=%d\n", isguirunning (), exist ("fork"));');
++%!   [h, found] = oo_wait_stdout (h, 'GUI=1 FORK=0', 5);
++%!   assert (! isempty (found));
++%!
++%!   h = oo_clear_events (h);
++%!   h = oo_send (h, "cmd", "exit");
++%!   [h, cf] = oo_expect (h, "confirm-shutdown", 5);
++%!   [h, ex] = oo_expect_exit (h, 5);
++%!   assert (ex.status == 0);
++%!   assert (isempty (ex.signal));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/url.tst
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/url.tst	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,100 @@
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   h = oo_send (h, "cmd", 's = urlread ("http://example.com/a"); disp (s);');
++%!   [h, ev] = oo_expect (h, "request-url", 10);
++%!   pl = oo_payload (ev);
++%!   assert (strcmp (pl.url, "http://example.com/a"));
++%!   assert (isempty (pl.param));
++%!   assert (isempty (pl.action) || strcmp (pl.action, "get"));
++%!   h = oo_send (h, "request-url-answer", {true, oo_b64encode(uint8 ("hello world"))});
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%!   [h, found] = oo_wait_stdout (h, 'hello world', 5);
++%!   assert (! isempty (found));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   h = oo_send (h, "cmd", 's = urlread ("http://example.com/p", "post", {"a", "1", "b", "2"});');
++%!   [h, ev] = oo_expect (h, "request-url", 10);
++%!   pl = oo_payload (ev);
++%!   assert (strcmp (pl.action, "post"));
++%!   assert (numel (pl.param), 4);
++%!   assert (strcmp (pl.param{1}, "a"));
++%!   assert (strcmp (pl.param{4}, "2"));
++%!   h = oo_send (h, "request-url-answer", {true, oo_b64encode(uint8 ("posted"))});
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   bytes = uint8 ([0 1 2 10 13 255 254 65 66]);
++%!   h = oo_send (h, "cmd", 'urlwrite ("http://example.com/bin", "out.bin");');
++%!   [h, ev] = oo_expect (h, "request-url", 10);
++%!   h = oo_send (h, "request-url-answer", {true, oo_b64encode(bytes)});
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%!   fid = fopen (fullfile (h.cwd, "out.bin"), "r");
++%!   got = fread (fid, Inf, "uint8")';
++%!   fclose (fid);
++%!   assert (got, double (bytes));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   h = oo_send (h, "cmd", '[s, ok, msg] = urlread ("http://example.com/fail"); disp (ok); disp (msg);');
++%!   [h, ev] = oo_expect (h, "request-url", 10);
++%!   h = oo_send (h, "request-url-answer", {false, "not whitelisted"});
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%!   [h, found] = oo_wait_stdout (h, 'not whitelisted', 5);
++%!   assert (! isempty (found));
++%!
++%!   h = oo_clear_events (h);
++%!   h = oo_send (h, "cmd", 's = urlread ("http://example.com/fail2");');
++%!   [h, ev] = oo_expect (h, "request-url", 10);
++%!   h = oo_send (h, "request-url-answer", {false, "not whitelisted"});
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%!   pl = oo_payload (oo_last_event (h, "display-exception"));
++%!   assert (! isempty (strfind (pl.ee_str, "not whitelisted")));
++%!
++%!   h = oo_clear_events (h);
++%!   h = oo_send (h, "cmd", 's = urlread ("http://example.com/bad");');
++%!   [h, ev] = oo_expect (h, "request-url", 10);
++%!   h = oo_send (h, "request-url-answer", {true, "%%%"});
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%!   pl = oo_payload (oo_last_event (h, "display-exception"));
++%!   assert (! isempty (strfind (pl.ee_str, "failed decoding base64")));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   h = oo_send (h, "cmd", 's = webread ("http://example.com/w", "a", "1"); disp (s);');
++%!   [h, ev] = oo_expect (h, "request-url", 10);
++%!   pl = oo_payload (ev);
++%!   assert (strcmp (pl.action, "get"));
++%!   h = oo_send (h, "request-url-answer", {true, oo_b64encode(uint8 ("webread-ok"))});
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%!   [h, found] = oo_wait_stdout (h, 'webread-ok', 5);
++%!   assert (! isempty (found));
++%!
++%!   h = oo_clear_events (h);
++%!   h = oo_send (h, "cmd", 's = webwrite ("http://example.com/w", "a", "1");');
++%!   [h, ev] = oo_expect (h, "request-url", 10);
++%!   pl = oo_payload (ev);
++%!   assert (strcmp (pl.action, "post"));
++%!   h = oo_send (h, "request-url-answer", {true, oo_b64encode(uint8 ("webwrite-ok"))});
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
+diff -r 4e9d169204e7 -r ca1aed6dc73a test/json-link/workspace.tst
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/workspace.tst	Sat Dec 19 06:05:22 2026 -0800
+@@ -0,0 +1,40 @@
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   [h, ev] = oo_cmd (h, 'a = 1; s = "hi"; z = 1+2i; m = [1 2; 3 4]; c = {1, 2}; st = struct ("f", 1);');
++%!   ws = [];
++%!   for i = 1:numel (h.events)
++%!     if (strcmp (h.events{i}.name, "set-workspace"))
++%!       ws = oo_payload (h.events{i}).ws;
++%!     endif
++%!   endfor
++%!   assert (numel (ws), 6);
++%!   syms = {ws.symbol};
++%!   k = find (strcmp (syms, "s"));
++%!   assert (strcmp (ws(k).class_name, "char"));
++%!   assert (strcmp (ws(k).dimension, "1x2"));
++%!   assert (strcmp (ws(k).value, "hi"));
++%!   k = find (strcmp (syms, "z"));
++%!   assert (strcmp (ws(k).class_name, "double"));
++%!   assert (logical (ws(k).complex_flag));
++%!   k = find (strcmp (syms, "m"));
++%!   assert (strcmp (ws(k).dimension, "2x2"));
++%!   assert (! logical (ws(k).complex_flag));
++%!   k = find (strcmp (syms, "c"));
++%!   assert (strcmp (ws(k).class_name, "cell"));
++%!   k = find (strcmp (syms, "st"));
++%!   assert (strcmp (ws(k).class_name, "struct"));
++%!
++%!   h = oo_clear_events (h);
++%!   [h, ev] = oo_cmd (h, "clear a");
++%!   ws = oo_last_workspace (h);
++%!   assert (! any (strcmp ({ws.symbol}, "a")));
++%!   assert (any (strcmp ({ws.symbol}, "s")));
++%!
++%!   h = oo_clear_events (h);
++%!   [h, ev] = oo_cmd (h, 'bad = char ([255 254]);');
++%!   bytes = oo_payload_bytes (oo_last_event (h, "set-workspace"));
++%!   assert (! isempty (strfind (char (bytes), "bad")));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
