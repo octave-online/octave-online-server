@@ -1,0 +1,15 @@
+{
+  "name": "@oo/back-mock",
+  "version": "0.0.0",
+  "description": "Mock back server for testing the front server without Octave",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js"
+  },
+  "author": "Octave Online LLC",
+  "license": "AGPL-3.0",
+  "private": true,
+  "dependencies": {
+    "@oo/shared": "file:../shared"
+  }
+}

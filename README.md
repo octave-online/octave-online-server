@@ -36,6 +36,7 @@ For more details on operating each of the three components, see the respective R
 There are also a few more directories for other components:
 
 - [back-filesystem/README.md](back-filesystem/README.md) for filesystem I/O on the back server
+- [back-mock/README.md](back-mock/README.md) for a mock back server that fakes Octave, for testing the front server
 - [back-octave/README.md](back-octave/README.md) for GNU Octave bindings for the back server
 - [entrypoint/README.md](entrypoint/README.md) for helper scripts to run Octave Online Server
 - [shared/README.md](shared/README.md) for code shared by multiple components
