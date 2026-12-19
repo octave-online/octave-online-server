@@ -6,9 +6,9 @@ A stand-in for *back-master* that fakes Octave and the file system, so that the 
 Redis is required, with expiration events enabled (`notify-keyspace-events Ex`).  Make sure `config.hjson` points `redis.hostname` at your instance.
 
 	$ (cd shared && npm install)
-	$ (cd back-mock && npm install)
+	$ (cd back-mock && npm install && npm run build)
 	$ redis-server --save "" --notify-keyspace-events Ex
-	$ (cd back-mock && DEBUG=* node app.js)
+	$ (cd back-mock && DEBUG=* npm start)
 
 Then run the front server as usual instead of *back-master*.
 
@@ -26,4 +26,4 @@ Files are kept in memory, per user or bucket, for the life of the mock process. 
 
 ## Tests
 
-Pure handler tests run in the *test* directory with `npm test`.  The Redis integration test is run with `npm run test:redis` and needs a Redis instance.
+Both commands are run from this directory and compile the TypeScript first.  `npm test` runs the pure handler tests (Node's built-in test runner; no external services).  `npm run test:redis` runs an integration test that plays the front server's role; it needs a Redis instance and a running mock (`npm start`).

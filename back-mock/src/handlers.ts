@@ -1,44 +1,60 @@
 "use strict";
 
 // Pure message handlers for the mock back server.  No Redis or I/O in this file.
-// Each handler returns a list of downstream messages: [name, content] or [name, content, delayMs].
-// A message named "destroy-u" ends the session.
+// Each handler returns a list of downstream messages.
 
-const crypto = require("crypto");
+import * as crypto from "crypto";
 
 const PLOT_SVG = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\"><circle cx=\"50\" cy=\"50\" r=\"40\"/></svg>";
 const BIG_OUTPUT_LENGTH = 50000;
 
-const md5 = (s) => crypto.createHash("md5").update(s, "utf-8").digest("hex");
-const b64 = (s) => Buffer.from(s, "utf-8").toString("base64");
+// A downstream message: [name, content] or [name, content, delayMs].
+// A message named "destroy-u" ends the session.
+export type Message = [name: string, content: unknown, delayMs?: number];
 
-const filesByOwner = new Map();
+export interface SessionContent {
+	user?: { parametrized?: string } | null;
+	bucket?: { bucket_id: string } | null;
+}
 
-function getFiles(content) {
+export interface SessionState {
+	files: Map<string, string>;
+	vars: Record<string, number>;
+	line: number;
+	plots: number;
+}
+
+const md5 = (s: string) => crypto.createHash("md5").update(s, "utf-8").digest("hex");
+const b64 = (s: string) => Buffer.from(s, "utf-8").toString("base64");
+
+const filesByOwner = new Map<string, Map<string, string>>();
+
+function getFiles(content?: SessionContent | null): Map<string, string> {
 	const owner = content && content.bucket ? "bucket:" + content.bucket.bucket_id
 		: content && content.user ? "user:" + content.user.parametrized : null;
 	if (!owner) return new Map();
-	if (!filesByOwner.has(owner)) filesByOwner.set(owner, new Map());
-	return filesByOwner.get(owner);
+	let files = filesByOwner.get(owner);
+	if (!files) filesByOwner.set(owner, files = new Map());
+	return files;
 }
 
-function createSession(content) {
+export function createSession(content?: SessionContent | null): SessionState {
 	return { files: getFiles(content), vars: {}, line: 1, plots: 0 };
 }
 
-function prompt(state) {
+function prompt(state: SessionState): Message {
 	return ["prompt", { line_number: state.line, prompt: `octave:${state.line}> ` }];
 }
 
-function stdout(data) {
+function stdout(data: string): Message {
 	return ["data", { type: "stdout", data }];
 }
 
-function stderr(data) {
+function stderr(data: string): Message {
 	return ["data", { type: "stderr", data }];
 }
 
-function workspace(state) {
+function workspace(state: SessionState): Message {
 	const vars = Object.keys(state.vars).map((symbol) => ({
 		scope: "local",
 		symbol,
@@ -50,18 +66,18 @@ function workspace(state) {
 	return ["workspace", { vars }];
 }
 
-function fileList(state, refresh) {
-	const files = {};
+function fileList(state: SessionState, refresh?: boolean): Message {
+	const files: Record<string, { isText: boolean, content: string }> = {};
 	state.files.forEach((content, filename) => {
 		files[filename] = { isText: true, content: b64(content) };
 	});
 	return ["user", { success: true, files, refresh: !!refresh }];
 }
 
-function runCommand(state, cmd) {
-	const out = [];
+function runCommand(state: SessionState, cmd: string): Message[] {
+	const out: Message[] = [];
 	const line = cmd.trim();
-	let m;
+	let m: RegExpExecArray | null;
 	state.line++;
 
 	if (line === "exit") {
@@ -74,7 +90,7 @@ function runCommand(state, cmd) {
 		out.push(["plotd", { id, content: PLOT_SVG }]);
 		out.push(["plote", { id, md5: md5(PLOT_SVG), command_number: state.line - 1 }]);
 	} else if ((m = /^pause\((\d+(?:\.\d+)?)\)/.exec(line))) {
-		out.push([...prompt(state), Number(m[1]) * 1000]);
+		out.push([prompt(state)[0], prompt(state)[1], Number(m[1]) * 1000]);
 		return out;
 	} else if (/^error\(/.test(line)) {
 		out.push(stderr("error: " + line.replace(/^error\(["']?|["']?\)\s*;?$/g, "") + "\n"));
@@ -94,16 +110,16 @@ function runCommand(state, cmd) {
 }
 
 // Returns the messages sent when a session is first attached.
-function start(state) {
+export function start(state: SessionState): Message[] {
 	return [["files-ready", {}], fileList(state), prompt(state)];
 }
 
-function handle(state, name, content) {
-	content = content || {};
+export function handle(state: SessionState, name: string, data?: any): Message[] {
+	const content = data || {};
 	switch (name) {
 		case "data":
 		case "cmd":
-			return String(content.data || "").split("\n").reduce((acc, cmd) => acc.concat(runCommand(state, cmd)), []);
+			return String(content.data || "").split("\n").reduce((acc: Message[], cmd) => acc.concat(runCommand(state, cmd)), []);
 		case "list":
 		case "refresh":
 			return [fileList(state, name === "refresh")];
@@ -112,7 +128,7 @@ function handle(state, name, content) {
 			return [["saved", { success: true, filename: content.filename, md5sum: md5(content.content) }]];
 		case "rename":
 			if (!state.files.has(content.filename)) return [stderr(`Cannot rename: no such file ${content.filename}\n`)];
-			state.files.set(content.newname, state.files.get(content.filename));
+			state.files.set(content.newname, state.files.get(content.filename)!);
 			state.files.delete(content.filename);
 			return [["renamed", { success: true, oldname: content.filename, newname: content.newname }]];
 		case "delete":
@@ -123,7 +139,7 @@ function handle(state, name, content) {
 			return [["binary", {
 				success: true,
 				filename: content.filename,
-				base64data: b64(state.files.get(content.filename)),
+				base64data: b64(state.files.get(content.filename)!),
 				mime: "application/octet-stream"
 			}]];
 		case "signal":
@@ -135,5 +151,3 @@ function handle(state, name, content) {
 			return [];
 	}
 }
-
-module.exports = { createSession, start, handle };

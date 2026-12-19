@@ -2,34 +2,37 @@
 
 // Mock back server: speaks the same Redis protocol as back-master, but fakes Octave and the file system.
 
-const shared = require("@oo/shared");
-const handlers = require("./handlers");
+import * as handlers from "./handlers";
+import { config, logger, newRedisMessenger, GetData } from "./shared_wrap";
 
-const log = shared.logger("back-mock");
-const config = shared.config;
-const RedisMessenger = shared.RedisMessenger;
+const log = logger("back-mock");
 
 const CLAIM_INTERVAL = 200;
 
-const sessions = new Map();
+interface Session {
+	state: handlers.SessionState;
+	touchInterval: NodeJS.Timeout;
+}
 
-const input = new RedisMessenger().subscribeToInput();
-const destroyD = new RedisMessenger().subscribeToDestroyD();
-const expired = new RedisMessenger().subscribeToExpired();
-const scripts = new RedisMessenger().enableSessCodeScriptsSync();
-const out = new RedisMessenger();
+const sessions = new Map<string, Session>();
 
-function send(sessCode, messages) {
+const input = newRedisMessenger().subscribeToInput();
+const destroyD = newRedisMessenger().subscribeToDestroyD();
+const expired = newRedisMessenger().subscribeToExpired();
+const scripts = newRedisMessenger().enableSessCodeScriptsSync();
+const out = newRedisMessenger();
+
+function send(sessCode: string, messages: handlers.Message[]) {
 	messages.forEach(([name, content, delay]) => {
 		setTimeout(() => {
 			if (!sessions.has(sessCode)) return;
-			if (name === "destroy-u") return destroy(sessCode, content, true);
+			if (name === "destroy-u") return destroy(sessCode, content as string, true);
 			out.output(sessCode, name, content);
 		}, delay || 0);
 	});
 }
 
-function destroy(sessCode, reason, notify) {
+function destroy(sessCode: string, reason: string, notify: boolean) {
 	const session = sessions.get(sessCode);
 	if (!session) return;
 	log.info("Destroying session:", sessCode, reason);
@@ -38,27 +41,29 @@ function destroy(sessCode, reason, notify) {
 	if (notify) out.destroyU(sessCode, reason);
 }
 
-function attach(sessCode, content) {
+function attach(sessCode: string, content: handlers.SessionContent) {
 	log.info("Attaching session:", sessCode);
-	const session = { state: handlers.createSession(content) };
-	session.touchInterval = setInterval(() => out.touchOutput(sessCode), config.redis.expire.interval);
+	const session: Session = {
+		state: handlers.createSession(content),
+		touchInterval: setInterval(() => out.touchOutput(sessCode), config.redis.expire.interval)
+	};
 	sessions.set(sessCode, session);
 	out.setLive(sessCode);
 	send(sessCode, handlers.start(session.state));
 }
 
-input.on("message", (sessCode, name, getData) => {
+input.on("message", (sessCode: string, name: string, getData: GetData) => {
 	const session = sessions.get(sessCode);
 	if (!session) return;
-	getData((err, content) => {
+	getData((err: Error | null, content: any) => {
 		if (err) return log.error(err);
 		if (!sessions.has(sessCode)) return;
 		send(sessCode, handlers.handle(session.state, name, content));
 	});
 });
 
-destroyD.on("destroy-d", (sessCode, reason) => destroy(sessCode, reason, false));
-expired.on("expired", (sessCode) => destroy(sessCode, "Octave Session Expired (downstream)", true));
+destroyD.on("destroy-d", (sessCode: string, reason: string) => destroy(sessCode, reason, false));
+expired.on("expired", (sessCode: string) => destroy(sessCode, "Octave Session Expired (downstream)", true));
 
 const claimTimer = setInterval(() => {
 	scripts.getSessCode((err, sessCode, content) => {

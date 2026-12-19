@@ -3,8 +3,7 @@
   "version": "0.0.0",
   "description": "Unit tests for Octave Online (incomplete)",
   "scripts": {
-    "test": "ava",
-    "test:redis": "node redis/back-mock.js"
+    "test": "ava"
   },
   "ava": {
     "files": [

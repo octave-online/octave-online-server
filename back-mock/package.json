@@ -2,14 +2,22 @@
   "name": "@oo/back-mock",
   "version": "0.0.0",
   "description": "Mock back server for testing the front server without Octave",
-  "main": "app.js",
+  "main": "dist/src/app.js",
   "scripts": {
-    "start": "node app.js"
+    "build": "tsc",
+    "watch": "tsc --watch",
+    "start": "node dist/src/app.js",
+    "test": "tsc && node --test dist/test/*.test.js",
+    "test:redis": "tsc && node dist/test/redis.js"
   },
   "author": "Octave Online LLC",
   "license": "AGPL-3.0",
   "private": true,
   "dependencies": {
     "@oo/shared": "file:../shared"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^4.1.3"
   }
 }
