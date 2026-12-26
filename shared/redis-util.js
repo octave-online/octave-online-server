@@ -31,7 +31,7 @@ const PORT = config.redis.port;
 const HOSTNAME = config.redis.hostname;
 const OPTIONS = config.redis.options;
 
-/* eslint-disable no-unused-vars -- The mock methods list ...args to show that they accept, and ignore, the real client's extra arguments. */
+/* eslint-disable no-unused-vars -- `...args` are currently unused in most of the functions. */
 class MockRedisClient extends EventEmitter {
 	psubscribe(name, ...args) {
 		mlog.trace("Ignoring psubscribe:", name);
