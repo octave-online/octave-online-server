@@ -34,5 +34,6 @@ docker build \
 	.
 
 if [[ ${PUSH:-false} == true ]]; then
-	docker push "$image"
+	# GHCR may deny the first push of a new package and accept the next one.
+	docker push "$image" || { sleep 30; docker push "$image"; }
 fi

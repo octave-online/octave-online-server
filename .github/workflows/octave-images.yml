@@ -108,7 +108,7 @@ jobs:
       if: env.PUSH == 'true'
       run: |
         if ! docker manifest inspect "$OO_IMAGE" > /dev/null 2>&1; then
-          docker push "$OO_IMAGE"
+          docker push "$OO_IMAGE" || { sleep 30; docker push "$OO_IMAGE"; }
         fi
         {
           echo "### Images"
