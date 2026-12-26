@@ -130,7 +130,7 @@ router.postAsync("/:userId/restore-from-storage.do", async function(req, res) {
 	const userId = req.params.userId || "";
 	const user = await db.findById("users", userId);
 	const gsUri = req.body.gsUri;
-	const matches = /^gs:\/\/([^\/]+)\/(.+)$/.exec(gsUri);
+	const matches = /^gs:\/\/([^/]+)\/(.+)$/.exec(gsUri);
 	if (!matches) {
 		res.status(400).type("txt").send(`gsUri is not valid: ${gsUri}`);
 		return;

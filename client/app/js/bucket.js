@@ -18,6 +18,7 @@
  * <https://www.gnu.org/licenses/>.
  */
 
+/* global oo_translations */
 define(["knockout", "require", "js/octfile", "js/utils"], function(ko, require, OctFile, utils){
 
 	var OctMethods = require("js/client");
@@ -98,7 +99,7 @@ define(["knockout", "require", "js/octfile", "js/utils"], function(ko, require, 
 				shortlink += String.fromCharCode(97 + Math.floor(Math.random() * 26));
 			}
 			// 3 numbers
-			for (var i = 0; i < 3; i++) {
+			for (i = 0; i < 3; i++) {
 				shortlink += Math.floor(Math.random() * 10);
 			}
 			self.shortlink(shortlink);
@@ -108,7 +109,7 @@ define(["knockout", "require", "js/octfile", "js/utils"], function(ko, require, 
 			if (result) {
 				OctMethods.socket.changeBucketShortlink(self, result);
 			}
-		}
+		};
 
 		self.createOnServer = function() {
 			OctMethods.socket.createBucket(self);

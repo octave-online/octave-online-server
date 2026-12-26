@@ -23,7 +23,6 @@
 const lynx = require("lynx");
 
 const config = require("./config");
-const getHostname = require("./hostname");
 const log = require("./logger")("metrics");
 
 let shared_gcp;
@@ -33,7 +32,7 @@ let writeGoogleMetric = function(...args) {
 		if (shared_gcp) {
 			log.info("GCP monitoring enabled");
 		} else {
-			log.info("GCP monitoring disabled:", e);
+			log.info("GCP monitoring disabled");
 		}
 	}
 	if (!shared_gcp) {
