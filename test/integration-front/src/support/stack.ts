@@ -31,6 +31,7 @@ import { Proc } from "../../../support/processes";
 import { getFreePort, Redis } from "../../../support/redis";
 import { Client, connect } from "./client";
 import { Mongo } from "./mongo";
+import { TOKEN_SECRET } from "./users";
 
 // Settings that replace those in Stack.writeConfig and config_defaults.hjson
 export interface Config {
@@ -70,10 +71,10 @@ export class Stack {
 		process.on("exit", this.removeDir);
 	}
 
-	public static async start(config: Config = {}): Promise<Stack> {
+	public static async start(config: Config = {}, port?: number): Promise<Stack> {
 		const stack = new Stack();
 		try {
-			await stack.init(config);
+			await stack.init(config, port);
 			stack.throwIfFailed();
 		} catch(err) {
 			stack.dumpLogs();
@@ -83,7 +84,7 @@ export class Stack {
 		return stack;
 	}
 
-	private async init(config: Config): Promise<void> {
+	private async init(config: Config, port?: number): Promise<void> {
 		this.git = new GitServer(this.dir);
 		// If one fails, let the others finish starting, so that stop() can stop them.
 		const results = await Promise.allSettled([
@@ -96,7 +97,7 @@ export class Stack {
 		});
 
 		this.backServer = await BackServer.create(this.dir, this.git);
-		this.url = `http://localhost:${await getFreePort()}`;
+		this.url = `http://localhost:${port || await getFreePort()}`;
 		this.writeConfig(config);
 		await Promise.all([this.startBack(), this.startFront()]);
 	}
@@ -109,6 +110,7 @@ export class Stack {
 			mongo: this.mongo.config,
 			// Has the privacy.txt that front reads at startup, without building the client
 			front: { static_path: "client/app" },
+			auth: { easy: { secret: TOKEN_SECRET } },
 			// Out of the way.  A test about a limit sets its own.
 			session: {
 				legalTime: { guest: 60000, user: 60000 },

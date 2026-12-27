@@ -19,4 +19,14 @@ Your `config.hjson` is not read.  Each test file starts its own servers on free 
 
 	$ npm run build && node --test dist/integration-front/src/session.test.js
 
+## Running the servers locally
+
+	$ npm start
+
+This runs the same servers on port 8080, or on `PORT`, and prints a link that signs you in.  Use it to try changes without installing Octave, MongoDB or a sandbox.  For the web page to work, install the client's dependencies first; see *client/README.md*.
+
+The fake Octave understands only a few statements, listed in `../support/fake-octave.ts`.
+
+## Changing the tests
+
 Before changing the tests or the harness, read `DESIGN.md`.

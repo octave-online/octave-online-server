@@ -4,6 +4,7 @@
   "description": "Integration tests for the front server, using the real back server and a fake Octave",
   "scripts": {
     "build": "tsc",
+    "start": "tsc && node dist/integration-front/src/start.js",
     "test": "tsc && node dist/integration-front/src/support/mongo.js && node --test --test-timeout=120000 dist/integration-front/src/*.test.js"
   },
   "author": "Octave Online LLC",

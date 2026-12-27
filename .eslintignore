@@ -6,6 +6,5 @@ build/
 client/app/fonts/
 _old/
 front/
-back-mock/
 front2/
 *.d.ts

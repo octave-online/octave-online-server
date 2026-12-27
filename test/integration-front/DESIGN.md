@@ -27,6 +27,8 @@ Not covered:
 |---|---|
 | Starting and stopping the servers, the test config, `guest()`, `useStack` | `src/support/stack.ts` |
 | The two Socket.IO clients | `src/support/client.ts` |
+| Signing in | `src/support/users.ts` |
+| `npm start` | `src/start.ts` |
 | The private MongoDB | `src/support/mongo.ts` |
 | Starting back-master, and the config it needs | `../support/back.ts` |
 | Fake Octave statements | `../support/fake-octave.ts` |
