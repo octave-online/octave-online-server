@@ -7,15 +7,17 @@ For agents and people changing these tests or the code they exercise.  `README.m
 
 The system under test is **back-master** and its **Redis** protocol, including *back-filesystem* (which it runs in its own process) and the parts of *shared* that it uses.  It runs unmodified, as a child process, and is observed from outside: Redis messages, the Git repositories, its log and its exit status.
 
-	test  <-- Redis -->  back-master  <-- stdio -->  fake octave-host --> "octave-cli"
+	test  <-- Redis -->  back-master  <-- stdio -->  octave-host --> octave-cli
 	  |                      |
 	  |                      |  git://, http://
 	  |                      v
 	  \--- git show --->  git-daemon and create-repo-service
 
+CI runs the suite twice: with a fake Octave, which is fast and needs no special build, and with GNU Octave and `octave-host` from the *octave-oo* image (`OO_TEST_OCTAVE_HOST`, `.github/workflows/integration-octave.yml`).  The tests are the same, so the second run also shows that the fake behaves like Octave.  That matters: the fake alone hid octave-online/private#22 and #23, and *test/integration-front* relies on it.
+
 Not covered:
 
-- GNU Octave itself and `back-octave/host.c`.  The fake copies their protocol, and no test compares the two, so a change to the protocol must be made in the fake by hand.
+- GNU Octave itself, beyond the statements that the fake understands.
 - `session.implementation` values other than `unsafe`.  SELinux mode is a TODO.
 - Flavor mode.
 - The front server.  *test/integration-front* covers it and its Socket.IO protocol, with the real back-master behind it.  Test new behaviour in both when both protocols carry it: a bug can hide when front and back make the same wrong assumption.
@@ -63,13 +65,19 @@ Each of these prevents a flaky or misleading test.
 - Compare whole messages where front or the browser relies on their form, as `session.test.ts` does.  Front passes most of them on unchanged.
 - A user's limits come with the user, in `testUser()`, because front looks them up.  Only a guest's come from the config.
 
+**Octave**
+
+- Use only statements that the fake understands, listed in `../support/fake-octave.ts`.  Each must be used in this suite, because only then is it compared with real Octave.
+- To add a statement, record what real Octave sends for it, and make the fake send the same messages in the same order.
+- Pasted lines may get prompts between them, because Octave asks for input whenever it has run what has arrived so far.  To wait for a particular prompt, use its line number.  To run several statements as one command, save a script and run it.
+- Run a new or changed test with real Octave too.  In the CI image it loads many packages: starting can take over 2 s, and `ans` is set in a new workspace.
+
 **Fake Octave**
 
 - It must stay a child of the fake host and be named `octave-cli`.  back-master looks for that name among the host's descendants, to know which process to signal, and a session isn't ready until it finds one.
 - Its first message is how back-master knows that the host has started.
-- Its messages, and their order, were copied from a recording of real Octave.  Check there before changing them.
 - Octave prints in pieces, and the fake does too: `x = 5` arrives as `x = ` and `5`.  Use `waitForOutput`, not a single `data` event.
-- It logs to stderr, which appears in back-master's log.  Tests use this to see what reached Octave.
+- It logs what it receives to stderr, which appears in back-master's log.  Use this to find a problem, not in a test: real Octave doesn't do it.
 
 ## Decisions that look odd
 
@@ -77,6 +85,7 @@ Each of these prevents a flaky or misleading test.
 |---|---|---|
 | The test process is the front server; there is no front-mock | Tests choose when to send and see every reply.  A separate process would need a second channel for that. | Add a front-mock process |
 | Real Redis and a real Git server | Pub/sub, Lua scripts, pushes and merges are part of what is tested | Swap in fakes |
+| The tests are the same for the fake and the real Octave | A separate test of the fake would cover less, and could itself be wrong | Skip tests in one of the modes, or read the fake's log |
 | Git uses protocol version 0 | It is what the old git in the `utils-gitd` container speaks.  With version 2, fetching an empty repository fails silently. | Remove it unless back-filesystem handles version 2 |
 | `git-daemon` is run directly, not as `git daemon` | Stopping the wrapper could leave the daemon running | Go through the wrapper |
 | `gc-stats` is stubbed and installed with `--ignore-scripts` | It does not compile on Node 22, and only logs | Require the native module |
