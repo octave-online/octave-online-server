@@ -36,7 +36,8 @@ export class Proc {
 	private outputListeners = new Set<() => void>();
 
 	constructor(public readonly name: string, command: string, args: string[], env: NodeJS.ProcessEnv, onUnexpectedExit: (proc: Proc) => void) {
-		this.child = spawn(command, args, { env, stdio: ["ignore", "pipe", "pipe"] });
+		// Detached makes it the leader of a process group, so that its children can be killed with it.
+		this.child = spawn(command, args, { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
 		running.add(this);
 
 		const collect = (chunk: Buffer) => {
@@ -80,9 +81,12 @@ export class Proc {
 		});
 	}
 
+	// SIGKILL also kills its children, which would otherwise be left running.
 	public kill(signal: NodeJS.Signals): Promise<void> {
 		this.expectExit = true;
-		if (this.exitStatus === null) this.child.kill(signal);
+		if (this.exitStatus === null && this.child.pid) {
+			process.kill(signal === "SIGKILL" ? -this.child.pid : this.child.pid, signal);
+		}
 		return this.exited;
 	}
 
@@ -103,3 +107,4 @@ export class Proc {
 process.on("exit", () => running.forEach((proc) => proc.kill("SIGKILL")));
 process.once("SIGINT", () => process.exit(130));
 process.once("SIGTERM", () => process.exit(143));
+process.once("SIGHUP", () => process.exit(129));

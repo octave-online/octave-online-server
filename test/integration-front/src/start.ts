@@ -29,10 +29,8 @@ async function main(): Promise<void> {
 	const stack = await Stack.start({}, Number(process.env.PORT) || 8080);
 	console.log(`Front server: ${stack.url}`);
 	console.log(`Sign in as user@example.com: ${await signInLink(stack.url, "user@example.com")}`);
+	// processes.ts then stops the servers.
 	console.log("Press Ctrl-C to stop.  All data is then deleted.");
-
-	await new Promise((resolve) => ["SIGINT", "SIGTERM"].forEach((signal) => process.once(signal, resolve)));
-	await stack.stop();
 }
 
 main().catch((err) => {

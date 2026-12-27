@@ -234,8 +234,9 @@ export class Stack {
 
 	public async stop(): Promise<void> {
 		this.closeClients();
-		// The servers first, so that they don't log errors about losing the others
-		await Promise.all([this.front, this.back].map((proc) => proc && proc.stop()));
+		// The servers first, so that they don't log errors about losing the others.
+		// A clean exit of back-master takes over 5 s.
+		await Promise.all([this.front && this.front.stop(), this.back && this.back.kill("SIGKILL")]);
 		await Promise.all([this.git.stop(), this.mongo && this.mongo.stop(), this.redis && this.redis.proc.stop()]);
 		this.removeDir();
 		process.removeListener("exit", this.removeDir);

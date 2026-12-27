@@ -83,7 +83,7 @@ Each of these prevents a flaky or misleading test.
 | The Google Cloud packages are blocked | The logger sends to Google Cloud whenever they are installed | Rely on them being absent |
 | Startup waits for the health check | It succeeds once a first Octave session has started | Wait for a log line that comes earlier |
 | `sessionManager.poolSize: 1` and short intervals | Sessions are claimed quickly, with few processes | |
-| Teardown may kill back-master before it has exited | A clean exit takes over 5 s.  `shutdown.test.ts` tests it, and the fake Octaves exit when their input closes. | Count on teardown to test shutdown |
+| Teardown kills back-master | A clean exit takes over 5 s.  `shutdown.test.ts` tests it. | Count on teardown to test shutdown |
 
 ## Constraints on the code
 

@@ -97,7 +97,8 @@ export class Stack {
 
 	public async stop(): Promise<void> {
 		if (this.front) this.front.closeSessions();
-		if (this.back) await this.back.stop();
+		// A clean exit takes over 5 s.
+		if (this.back) await this.back.kill("SIGKILL");
 		if (this.front) this.front.stop();
 		if (this.git) await this.git.stop();
 		if (this.redis) await this.redis.proc.stop();
