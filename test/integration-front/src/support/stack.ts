@@ -25,6 +25,7 @@ import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "timers/promises";
 
 import { BackServer } from "../../../support/back";
+import { Config, merge } from "../../../support/config";
 import { GitServer } from "../../../support/git";
 import { ROOT } from "../../../support/paths";
 import { Proc } from "../../../support/processes";
@@ -32,11 +33,6 @@ import { getFreePort, Redis } from "../../../support/redis";
 import { Client, connect } from "./client";
 import { Mongo } from "./mongo";
 import { cookieFrom, emailOf, signInLink, textFiles, TOKEN_SECRET } from "./users";
-
-// Settings that replace those in Stack.writeConfig and config_defaults.hjson
-export interface Config {
-	[key: string]: any;
-}
 
 export interface Session {
 	client: Client;
@@ -48,15 +44,6 @@ export interface UserSession extends Session {
 	cookie: string;
 	// The user's files when the session started, from name to text
 	files: Record<string, string>;
-}
-
-function merge(base: Config, changes: Config): Config {
-	const result = { ...base };
-	Object.keys(changes).forEach((key) => {
-		const isObject = [base[key], changes[key]].every((v) => v && typeof v === "object" && !Array.isArray(v));
-		result[key] = isObject ? merge(base[key], changes[key]) : changes[key];
-	});
-	return result;
 }
 
 // A private front server and back server, with their Redis, MongoDB and Git server.  Only Octave is fake.
@@ -256,6 +243,7 @@ export class Stack {
 }
 
 // Starts one stack for the calling test file.  The returned function declares a test that uses it.
+// The config replaces settings in Stack.writeConfig and config_defaults.hjson.
 export function useStack(config?: Config) {
 	let stack: Stack;
 	before(async () => {

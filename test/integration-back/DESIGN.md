@@ -18,7 +18,7 @@ Not covered:
 - GNU Octave itself and `back-octave/host.c`.  The fake copies their protocol, and no test compares the two, so a change to the protocol must be made in the fake by hand.
 - `session.implementation` values other than `unsafe`.  SELinux mode is a TODO.
 - Flavor mode.
-- The front server.  *test/integration-front* covers it and its Socket.IO protocol, with the real back-master behind it.
+- The front server.  *test/integration-front* covers it and its Socket.IO protocol, with the real back-master behind it.  Test new behaviour in both when both protocols carry it: a bug can hide when front and back make the same wrong assumption.
 
 ## Where things are
 
@@ -34,7 +34,7 @@ Not covered:
 | Events and `waitFor` | `../support/recorder.ts` |
 | The private Redis | `../support/redis.ts` |
 
-Each `src/*.test.ts` covers one area.  A new test goes in the file for its area and is declared with the function returned by `useStack()`, which prints the server logs on failure.
+Each `src/*.test.ts` covers one area.  A new test goes in the file for its area and is declared with the function returned by `useStack()`, which prints the server logs on failure.  Pass it settings that the whole file needs.
 
 ## Invariants
 
@@ -52,10 +52,16 @@ Each of these prevents a flaky or misleading test.
 
 - Wait for an event or a log line, not for a length of time.
 - `stack.back.waitForOutput` searches everything logged since startup, so a line from an earlier test satisfies it.  Use a pattern that only the current test can produce, or check something else.
+- After the last test, `useStack` opens one more session, unless the test stopped back-master, so that a crash caused by that test's disconnect still fails the file.
 - `Client.waitFor` returns each event once.  It can return an event that arrived before the call, so pass a predicate (or use `waitForPrompt`) when an earlier event of the same name could match.
 - `stack.session()` consumes `files-ready`, `user` and the first `prompt`.  To inspect one of them, use `stack.front.open()` and wait yourself.
 - To prove that something was caused by a message, make sure back-master's own timers can't do it within the wait.  This is why `session.legalTime` is raised for guests and test users: at the default, the time limit interrupts a command before the wait ends.
 - Give waits a timeout shorter than the 60 s test timeout, so that the failure names what was missing.  `kill()` has none.
+
+**Messages**
+
+- Compare whole messages where front or the browser relies on their form, as `session.test.ts` does.  Front passes most of them on unchanged.
+- A user's limits come with the user, in `testUser()`, because front looks them up.  Only a guest's come from the config.
 
 **Fake Octave**
 
@@ -95,8 +101,5 @@ A new test should fail when the behaviour it covers is broken.  Break the produc
 |---|---|
 | In `session-impl.js`, don't commit when destroying a session | The saved-file and SIGTERM tests |
 | In `octave-session.js`, don't call `interrupt()` for an `interrupt` message | Only "a signal interrupts a running command" |
+| In `session-manager.js`, ignore `maxSessions` | Only "a session waits in the queue while the server is full" |
 | In `app.js`, don't call `sessionManager.terminate` in `doExit` | Only the SIGTERM test, by timing out |
-
-## Known gap in the harness
-
-A server that exits unexpectedly fails only the sessions that are open at that moment.  A crash caused by the last test's disconnect can go unnoticed.  *test/integration-front* guards against this with a final health check in `useStack`; this suite does not yet.

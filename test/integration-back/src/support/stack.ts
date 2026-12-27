@@ -26,10 +26,11 @@ import * as path from "path";
 import { after, before, test } from "node:test";
 
 import { BackServer } from "../../../support/back";
+import { Config, merge } from "../../../support/config";
 import { GitServer } from "../../../support/git";
 import { Proc } from "../../../support/processes";
 import { Redis } from "../../../support/redis";
-import { Front, Session, User } from "./front";
+import { Bucket, Front, Session, User } from "./front";
 
 // A private Redis, Git server and back server, with a fake Octave and a test client as the front server
 export class Stack {
@@ -44,10 +45,10 @@ export class Stack {
 		process.on("exit", this.removeDir);
 	}
 
-	public static async start(): Promise<Stack> {
+	public static async start(config: Config = {}): Promise<Stack> {
 		const stack = new Stack();
 		try {
-			await stack.init();
+			await stack.init(config);
 		} catch(err) {
 			stack.dumpLogs();
 			await stack.stop();
@@ -56,7 +57,7 @@ export class Stack {
 		return stack;
 	}
 
-	private async init(): Promise<void> {
+	private async init(config: Config): Promise<void> {
 		const onExit = (proc: Proc) => {
 			if (this.front) this.front.fail(new Error(`${proc.name} exited unexpectedly (${proc.exitStatus})`));
 		};
@@ -65,16 +66,14 @@ export class Stack {
 		await this.git.start(onExit);
 
 		const server = await BackServer.create(this.dir, this.git);
-		const config = server.config();
 		const configPath = path.join(this.dir, "config.json");
 		// JSON is valid HJSON
-		fs.writeFileSync(configPath, JSON.stringify({
-			...config,
+		fs.writeFileSync(configPath, JSON.stringify(merge(merge(server.config(), {
 			redis: { hostname: "localhost", port: this.redis.port },
 			mongo: { hostname: "" },
 			// Longer than any wait, so that the time limit can't stand in for an interrupt
-			session: { ...config.session, legalTime: { guest: 60000 } }
-		}));
+			session: { legalTime: { guest: 60000 } }
+		}), config)));
 		process.env.OO_CONFIG_PATH = configPath;
 		this.front = await Front.connect();
 
@@ -83,11 +82,11 @@ export class Stack {
 	}
 
 	// Opens a session and waits until it is ready for commands.  Pass null for a guest.
-	public async session(user: User|null = null): Promise<Session> {
-		const session = this.front.open(user);
+	public async session(user: User|null = null, bucket: Bucket|null = null): Promise<Session> {
+		const session = this.front.open(user, bucket);
 		await session.client.waitFor("files-ready");
-		// Only signed-in users have files
-		if (user) await session.client.waitFor("user");
+		// Guests have no files
+		if (user || bucket) await session.client.waitFor("user");
 		await session.client.waitForPrompt(1);
 		return session;
 	}
@@ -108,13 +107,23 @@ export class Stack {
 }
 
 // Starts one stack for the calling test file.  The returned function declares a test that uses it.
-export function useStack() {
+// The config replaces settings in Stack.init and config_defaults.hjson.
+export function useStack(config?: Config) {
 	let stack: Stack;
 	before(async () => {
-		stack = await Stack.start();
+		stack = await Stack.start(config);
 	});
 	after(async () => {
-		if (stack) await stack.stop();
+		if (!stack) return;
+		try {
+			// Shows that back-master survived the last test, including its disconnects
+			if (!stack.back.expectExit) await stack.session();
+		} catch(err) {
+			stack.dumpLogs();
+			throw err;
+		} finally {
+			await stack.stop();
+		}
 	});
 
 	return (name: string, fn: (stack: Stack) => Promise<void>) => {

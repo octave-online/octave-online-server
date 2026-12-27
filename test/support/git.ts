@@ -75,7 +75,15 @@ export class GitServer {
 
 	// Reads a file as last pushed to a user's repository
 	public show(user: string, filename: string): string {
-		const repo = path.join(this.root, "repos", `${user}.git`);
+		return this.showFrom("repos", user, filename);
+	}
+
+	public showBucket(bucketId: string, filename: string): string {
+		return this.showFrom("buckets", bucketId, filename);
+	}
+
+	private showFrom(type: string, name: string, filename: string): string {
+		const repo = path.join(this.root, type, `${name}.git`);
 		return execFileSync("git", [`--git-dir=${repo}`, "show", `master:${filename}`], { env: this.env }).toString("utf-8");
 	}
 

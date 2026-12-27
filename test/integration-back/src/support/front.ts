@@ -32,6 +32,11 @@ export interface User {
 	[key: string]: unknown;
 }
 
+export interface Bucket {
+	bucket_id: string;
+	butype: "readonly"|"editable"|"collab";
+}
+
 export interface Session {
 	client: Client;
 	sessCode: string;
@@ -58,7 +63,7 @@ interface OpenSession {
 }
 
 // The user fields that the back server reads.  As for guests in the test config, legalTime is longer than any wait.
-export function testUser(name: string): User {
+export function testUser(name: string, changes: object = {}): User {
 	return {
 		parametrized: name,
 		consoleText: name,
@@ -66,7 +71,8 @@ export function testUser(name: string): User {
 		legalTime: 60000,
 		payloadLimit: 10000,
 		countdownExtraTime: 15000,
-		countdownRequestTime: 3000
+		countdownRequestTime: 3000,
+		...changes
 	};
 }
 
@@ -114,7 +120,7 @@ export class Front {
 	}
 
 	// Queues a new session for the back server.  Pass null for a guest.
-	public open(user: User|null = null): Session {
+	public open(user: User|null = null, bucket: Bucket|null = null): Session {
 		const sessCode = randomBytes(12).toString("hex");
 		const client = new Client({
 			emit: (name: string, data: object) => this.sender.input(sessCode, name, data),
@@ -124,7 +130,7 @@ export class Front {
 		queue.on("message", (name: string, data: unknown) => client.record(name, data));
 		const touchTimer = setInterval(() => this.sender.touchInput(sessCode, false), this.shared.config.redis.expire.interval);
 		this.sessions.set(sessCode, { client, queue, touchTimer });
-		this.sender.putSessCode(sessCode, 0, { user, bucket: null });
+		this.sender.putSessCode(sessCode, 0, { user, bucket });
 		return { client, sessCode };
 	}
 
