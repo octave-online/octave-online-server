@@ -96,7 +96,7 @@ async function restoreRepoFromZipFile(log, tld, name, branchName, zipFileBlob) {
 		log("A-co-orphan",
 			await execFilePromise("git", ["checkout", "--no-guess", "--orphan", branchName],
 				{ cwd: gitdir }));
-		log("A-git-rm", await new Promise((resolve, reject) => {
+		log("A-git-rm", await new Promise((resolve, reject) => { // eslint-disable-line no-unused-vars
 			child_process.execFile("git", ["rm", "-rf", "."],
 				{ cwd: gitdir },
 				function(err, stdout, stderr) {
@@ -125,7 +125,7 @@ async function restoreRepoFromZipFile(log, tld, name, branchName, zipFileBlob) {
 		log("A-checkout-master",
 			await execFilePromise("git", ["checkout", "master"],
 				{ cwd: gitdir }));
-		const mergeOutput = await new Promise((resolve, reject) => {
+		const mergeOutput = await new Promise((resolve, reject) => { // eslint-disable-line no-unused-vars
 			child_process.execFile("git", gitoptbase.concat(["merge", "--allow-unrelated-histories", "--squash", "--no-commit", branchName]),
 				{ cwd: gitdir },
 				function(err, stdout, stderr) {
@@ -143,7 +143,7 @@ async function restoreRepoFromZipFile(log, tld, name, branchName, zipFileBlob) {
 		log("A-push",
 			await execFilePromise("git", ["push", "origin", "master"],
 				{ cwd: gitdir }));
-	} catch (e) {
+	} catch (e) { // eslint-disable-line no-useless-catch
 		throw e;
 	} finally {
 		log("C1", await execFilePromise("rm", ["-rf", tmpdir]));

@@ -646,7 +646,7 @@ class OctaveSession extends OnlineOffline {
 				break;
 
 			case "display-warning":
-				let opWarningMatch = /(the '.*' operator)/.exec(content.message);
+				var opWarningMatch = /(the '.*' operator)/.exec(content.message);
 				if (opWarningMatch) {
 					if (this._suppressedWarningsStore[opWarningMatch[0]]) {
 						this._mlog.trace("Suppressed duplicate warning:", content.id);

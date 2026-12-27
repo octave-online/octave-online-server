@@ -311,7 +311,7 @@ async function getMetadataUrl(path) {
 			res.on("data", chunk => body += chunk);
 			res.on("end", () => resolve(body));
 		})
-		.on("error", reject);
+			.on("error", reject);
 	});
 }
 
@@ -388,12 +388,12 @@ function writeMetric(metricName, value) {
 	if (!_monitoredResourceInitialized) {
 		_monitoredResourceInitialized = true;
 		getMonitoredResource()
-		.then((resource) => {
-			log.info("Monitored resource:", resource.type, resource.labels);
-		})
-		.catch((e) => {
-			log.error("Could not load monitored resource:", e);
-		});
+			.then((resource) => {
+				log.info("Monitored resource:", resource.type, resource.labels);
+			})
+			.catch((e) => {
+				log.error("Could not load monitored resource:", e);
+			});
 	}
 }
 

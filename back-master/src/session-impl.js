@@ -168,8 +168,8 @@ class HostProcessHandler extends ProcessHandler {
 					// Spawn sandboxed process
 					// The CWD is set to /tmp in order to make the child process not hold a reference to the mount that the application happens to be running under.
 					super._doCreate(_next, child_process.spawn, "/usr/bin/prlimit", [
-							"--as="+addressSpace
-						]
+						"--as="+addressSpace
+					]
 						.concat(config.selinux.cgroup.version === 2 ? [
 							// cgroups v2
 							"/usr/local/bin/cg2exec",

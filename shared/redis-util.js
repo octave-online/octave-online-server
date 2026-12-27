@@ -31,6 +31,7 @@ const PORT = config.redis.port;
 const HOSTNAME = config.redis.hostname;
 const OPTIONS = config.redis.options;
 
+/* eslint-disable no-unused-vars -- `...args` are currently unused in most of the functions. */
 class MockRedisClient extends EventEmitter {
 	psubscribe(name, ...args) {
 		mlog.trace("Ignoring psubscribe:", name);
@@ -73,6 +74,7 @@ class MockRedisClient extends EventEmitter {
 		mlog.trace("Ignoring exec");
 	}
 }
+/* eslint-enable no-unused-vars */
 
 let createClient;
 if (config.redis.hostname) {
@@ -85,7 +87,7 @@ if (config.redis.hostname) {
 	createClient = () => {
 		mlog.debug("Creating mock Redis client");
 		return new MockRedisClient();
-	}
+	};
 }
 
 module.exports = {

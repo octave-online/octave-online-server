@@ -29,7 +29,7 @@ let writeStackdriverLog = function(...args) {
 		if (shared_gcp) {
 			debugLogger("oo:logger").info("GCP logging enabled");
 		} else {
-			debugLogger("oo:logger").info("GCP logging disabled:", e);
+			debugLogger("oo:logger").info("GCP logging disabled");
 		}
 	}
 	if (!shared_gcp) {
