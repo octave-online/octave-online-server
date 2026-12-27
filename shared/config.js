@@ -29,9 +29,17 @@ const log = require("./logger")("config");
 
 const defaultConfig = hjson.parse(fs.readFileSync(path.join(__dirname, "..", "config_defaults.hjson")).toString("utf-8"));
 
+// OO_CONFIG_PATH replaces config.hjson, for example in tests.
+const configPath = process.env.OO_CONFIG_PATH;
+
 try {
-	var configBuffer = fs.readFileSync(path.join(__dirname, "..", "config.hjson"));
+	var configBuffer = fs.readFileSync(configPath || path.join(__dirname, "..", "config.hjson"));
 } catch(e) {
+	if (configPath) {
+		// eslint-disable-next-line no-console
+		console.error("Could not read OO_CONFIG_PATH: " + e.message);
+		process.exit(1);
+	}
 	const message = "Could not read config.hjson. Octave Online Server will use all default settings.";
 	log.warn(message);
 	// Allow console to make sure the message always gets printed, even when not in debug mode:

@@ -1,0 +1,18 @@
+{
+  "name": "@oo/integration-front",
+  "version": "0.0.0",
+  "description": "Integration tests for the front server, using back-mock and a private Redis",
+  "scripts": {
+    "build": "tsc",
+    "test": "tsc && node --test --test-timeout=120000 dist/*.test.js"
+  },
+  "author": "Octave Online LLC",
+  "license": "AGPL-3.0",
+  "private": true,
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "socket.io-client": "^4.8.0",
+    "socket.io-client-v2": "npm:socket.io-client@^2.4.0",
+    "typescript": "^4.1.3"
+  }
+}

@@ -41,3 +41,27 @@ jobs:
         (cd back-mock && npm test)
       env:
         CI: true
+
+  integration-front:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22.x
+    - name: Install Redis
+      run: |
+        sudo apt-get update
+        sudo apt-get install --yes redis-server
+    - name: Install
+      run: |
+        (cd shared && npm ci)
+        (cd back-mock && npm ci && npm run build)
+        (cd front && npm ci && npm run build)
+        (cd test/integration-front && npm ci)
+    - name: Test
+      run: |
+        (cd test/integration-front && npm test)
+      env:
+        CI: true
