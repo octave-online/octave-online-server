@@ -38,7 +38,7 @@ test("a saved file is committed and loaded into the next session", async (stack)
 	const { files } = await client.waitFor("user");
 	assert.strictEqual(Buffer.from(files["a.m"].content, "base64").toString("utf-8"), "disp(1)\n");
 	await client.waitForPrompt(1);
-	client.command("cat a.m");
-	assert.strictEqual(await client.waitForOutput("stdout"), "disp(1)\n");
+	client.command("printf(\"%s\", fileread(\"a.m\"))");
+	await client.waitForOutput("stdout", "disp(1)\n");
 	assert.ok(sessCode !== first.sessCode);
 });

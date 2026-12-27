@@ -58,11 +58,11 @@ test("save, list, download, rename and delete a file", async (stack) => {
 test("renaming a missing file reports an error", async (stack) => {
 	const { client } = await stack.guest();
 	client.send("rename", { filename: "missing.m", newname: "b.m" });
-	assert.match(await client.waitForOutput("stderr"), /no such file missing\.m/);
+	await client.waitForOutput("stderr", "no such file missing.m");
 });
 
 test("deleting a missing file reports an error", async (stack) => {
 	const { client } = await stack.guest();
 	client.send("delete", { filename: "missing.m" });
-	assert.match(await client.waitForOutput("stderr"), /missing\.m does not exist/);
+	await client.waitForOutput("stderr", "missing.m does not exist");
 });

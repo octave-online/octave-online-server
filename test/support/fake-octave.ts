@@ -18,14 +18,19 @@
  * <https://www.gnu.org/licenses/>.
  */
 
-// Stands in for GNU Octave.  Speaks the JSON protocol that octave-host relays.
+// Stands in for GNU Octave.  Speaks the JSON protocol that octave-host relays, with the messages and the
+// order that Octave uses (libinterp/corefcn/octave-json-link.cc in the Octave sources).
 //
-// Commands:
-//   exit                  exits, as Octave does
-//   hang                  does not return to the prompt until interrupted
-//   cat FILE              prints a file from the working directory
+// Understands only the statements below.  They are valid Octave and must do the same there, because
+// test/integration-front also runs with real Octave.  Anything else is an error.
+//
+//   x = 5       x       disp(5)       disp("text")       disp(repmat("x", 1, 50000))
+//   error("message")       pause(0.5)       while true; end       clc       plot(1:3)       exit
+//   dlmwrite("file", 5)       printf("%s", fileread("file"))
+//   for i = 1:3 ... end, on separate lines       name, which runs name.m       % comments
+//
+// One statement is not Octave:
 //   emit ["name", data]   sends an arbitrary message
-//   anything else         is echoed to stdout
 
 import * as fs from "fs";
 import * as path from "path";
@@ -35,15 +40,19 @@ import { ROOT } from "./paths";
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const JSONStreamSafe = require(path.join(ROOT, "shared", "json-stream-safe"));
 
-let line = 1;
-let hanging = false;
+class OctaveError extends Error {}
+
+const variables = new Map<string, string>();
+const queue: string[] = [];
+let lineNumber = 1;
+// The lines of an unfinished "for" block
+let block: string[]|null = null;
+let onInput: (() => void)|null = null;
+let onShutdownAnswer: (() => void)|null = null;
+let onInterrupt: (() => void)|null = null;
 
 function send(name: string, data: unknown): void {
 	process.stdout.write(JSON.stringify([name, data]));
-}
-
-function prompt(): void {
-	send("request-input", `octave:${line++}> `);
 }
 
 // back-master shows our stderr in its own log
@@ -51,29 +60,144 @@ function log(message: string): void {
 	process.stderr.write(`fake-octave: ${message}\n`);
 }
 
-function run(command: string): void {
-	const [word, ...rest] = command.split(" ");
-	const argument = rest.join(" ");
-	if (command === "exit") {
-		send("exit", 0);
-		process.stdout.write("", () => process.exit(0));
-		return;
-	} else if (command === "hang") {
-		hanging = true;
-		return;
-	} else if (word === "cat") {
-		try {
-			send("out", fs.readFileSync(argument, "utf-8"));
-		} catch(err) {
-			send("err", `error: cannot read ${argument}\n`);
-		}
-	} else if (word === "emit") {
-		const [name, data] = JSON.parse(argument);
-		send(name, data);
-	} else {
-		send("out", command + "\n");
+function sendWorkspace(): void {
+	const ws = Array.from(variables.keys()).sort().map((symbol) => ({
+		class_name: "double",
+		complex_flag: false,
+		dimension: "1x1",
+		symbol,
+		value: variables.get(symbol)
+	}));
+	send("set-workspace", { debug: false, top_level: true, update_variable_editor: true, ws });
+}
+
+// Octave asks for input only when nothing is waiting, so pasted lines get one prompt at the end.
+async function nextLine(): Promise<string> {
+	if (!queue.length) {
+		send("request-input", block ? "> " : `octave:${lineNumber}> `);
+		await new Promise<void>((resolve) => onInput = resolve);
+		onInput = null;
 	}
-	prompt();
+	return queue.shift()!;
+}
+
+// Waits for a time, or forever, unless the user interrupts
+async function wait(milliseconds?: number): Promise<void> {
+	let timer: NodeJS.Timeout|undefined = undefined;
+	const interrupted = await new Promise<boolean>((resolve) => {
+		onInterrupt = () => resolve(true);
+		if (milliseconds !== undefined) timer = setTimeout(() => resolve(false), milliseconds);
+	});
+	onInterrupt = null;
+	if (timer) clearTimeout(timer);
+	if (interrupted) {
+		send("out", "\n");
+		throw new OctaveError();
+	}
+}
+
+function readFile(filename: string): string {
+	try {
+		return fs.readFileSync(filename, "utf-8");
+	} catch(err) {
+		throw new OctaveError(`fileread: cannot open file ${filename}`);
+	}
+}
+
+function display(name: string): void {
+	// Octave's output often arrives in pieces
+	send("out", `${name} = `);
+	send("out", variables.get(name) + "\n");
+}
+
+async function exit(): Promise<void> {
+	send("confirm-shutdown", {});
+	await new Promise<void>((resolve) => onShutdownAnswer = resolve);
+	send("clear-workspace", {});
+	process.stdout.write("", () => process.exit(0));
+	await new Promise(() => undefined);
+}
+
+async function run(line: string): Promise<void> {
+	const statement = line.trim();
+	let m: RegExpExecArray|null;
+	if (!statement || statement.startsWith("%")) {
+		return;
+	} else if ((m = /^([a-z]\w*) = (-?\d+)(;?)$/i.exec(statement))) {
+		variables.set(m[1], m[2]);
+		if (!m[3]) display(m[1]);
+	} else if (statement === "clc") {
+		send("clear-screen", {});
+	} else if (statement === "exit") {
+		await exit();
+	} else if (statement === "while true; end") {
+		await wait();
+	} else if ((m = /^pause\((\d+(?:\.\d+)?)\)$/.exec(statement))) {
+		await wait(Number(m[1]) * 1000);
+	} else if ((m = /^error\("(.*)"\)$/.exec(statement))) {
+		throw new OctaveError(m[1]);
+	} else if ((m = /^disp\((?:(-?\d+)|"(.*)")\)$/.exec(statement))) {
+		send("out", (m[1] || m[2]) + "\n");
+	} else if ((m = /^disp\(repmat\("(.*)", 1, (\d+)\)\)$/.exec(statement))) {
+		send("out", m[1].repeat(Number(m[2])) + "\n");
+	} else if ((m = /^dlmwrite\("(.*)", (-?\d+)\)$/.exec(statement))) {
+		fs.writeFileSync(m[1], m[2] + "\n");
+	} else if ((m = /^printf\("%s", fileread\("(.*)"\)\)$/.exec(statement))) {
+		send("out", readFile(m[1]));
+	} else if (/^plot\(.*\)$/.test(statement)) {
+		send("show-static-plot", { command_number: lineNumber, content: "<svg>plot</svg>" });
+	} else if ((m = /^emit (.*)$/.exec(statement))) {
+		const [name, data] = JSON.parse(m[1]);
+		send(name, data);
+	} else if (variables.has(statement)) {
+		display(statement);
+	} else if (/^\w+$/.test(statement) && fs.existsSync(statement + ".m")) {
+		for (const scriptLine of readFile(statement + ".m").split("\n")) await run(scriptLine);
+	} else {
+		throw new OctaveError(`fake-octave.ts does not support this statement: ${statement}`);
+	}
+}
+
+async function runBlock([header, ...body]: string[]): Promise<void> {
+	const m = /^for (\w+) = (\d+):(\d+)$/.exec(header);
+	if (!m) throw new OctaveError(`fake-octave.ts does not support this loop: ${header}`);
+	for (let i = Number(m[2]); i <= Number(m[3]); i++) {
+		variables.set(m[1], String(i));
+		for (const line of body) await run(line);
+	}
+}
+
+async function evaluate(line: string): Promise<void> {
+	const statement = line.trim();
+	if (block && statement !== "end") {
+		block.push(line);
+		return;
+	}
+	if (/^for /.test(statement)) {
+		block = [statement];
+		return;
+	}
+	if (!statement || statement.startsWith("%")) return;
+	const lines = block;
+	block = null;
+	// Octave counts the statement before running it: plots carry the next line number.
+	lineNumber++;
+	try {
+		await (lines ? runBlock(lines) : run(line));
+	} catch(err) {
+		if (!(err instanceof OctaveError)) throw err;
+		// An interrupt has no message
+		if (err.message) send("display-exception", { beep: false, ee_str: `error: ${err.message}\n` });
+	}
+}
+
+async function main(): Promise<void> {
+	// The first message is how back-master knows that the host has started.
+	send("set-history", { hist: [] });
+	for (;;) {
+		sendWorkspace();
+		await evaluate(await nextLine());
+	}
 }
 
 // back-master finds the process to signal by this name
@@ -81,15 +205,21 @@ process.title = "octave-cli";
 
 process.on("SIGINT", () => {
 	log("received SIGINT");
-	if (!hanging) return;
-	hanging = false;
-	prompt();
+	if (onInterrupt) onInterrupt();
 });
 
 new JSONStreamSafe(process.stdin).on("data", ([name, data]: [string, any]) => {
 	log(`received ${JSON.stringify([name, data])}`);
-	if (name === "cmd") run(data);
+	if (name === "cmd") {
+		queue.push(data);
+		if (onInput) onInput();
+	} else if (name === "confirm-shutdown-answer") {
+		if (data && onShutdownAnswer) onShutdownAnswer();
+	}
 });
 process.stdin.on("end", () => process.exit(0));
 
-prompt();
+main().catch((err) => {
+	log(err.stack);
+	process.exit(1);
+});

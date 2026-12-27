@@ -55,8 +55,8 @@ test("a second socket joins a live session", async (stack) => {
 	await second.waitFor("files-ready");
 
 	second.command("shared");
-	assert.strictEqual(await first.client.waitForOutput("stdout"), "shared\n");
-	assert.strictEqual(await second.waitForOutput("stdout"), "shared\n");
+	await first.client.waitForOutput("stdout", "shared\n");
+	await second.waitForOutput("stdout", "shared\n");
 });
 
 test("skipCreate waits for oo.reconnect", async (stack) => {

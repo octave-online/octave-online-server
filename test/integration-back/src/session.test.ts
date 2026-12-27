@@ -28,13 +28,13 @@ const test = useStack();
 test("a guest session runs a command", async (stack) => {
 	const { client } = await stack.session();
 	client.command("x = 5");
-	assert.strictEqual(await client.waitForOutput("stdout"), "x = 5\n");
+	await client.waitForOutput("stdout", "x = 5\n");
 	await client.waitForPrompt(2);
 });
 
 test("a signal interrupts a running command", async (stack) => {
 	const { client } = await stack.session();
-	client.command("hang");
+	client.command("while true; end");
 	client.send("signal");
 	await client.waitForPrompt(2);
 	await stack.back.waitForOutput(/fake-octave: received SIGINT/);
@@ -43,7 +43,6 @@ test("a signal interrupts a running command", async (stack) => {
 test("exit ends the session", async (stack) => {
 	const { client } = await stack.session();
 	client.command("exit");
-	assert.deepStrictEqual(await client.waitFor("data", (d) => d.type === "exit"), { type: "exit", code: 0 });
 	assert.strictEqual(await client.waitFor("destroy-u"), "Shell Exited");
 });
 

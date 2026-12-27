@@ -59,7 +59,9 @@ Each of these prevents a flaky or misleading test.
 **Fake Octave**
 
 - It must stay a child of the fake host and be named `octave-cli`.  back-master looks for that name among the host's descendants, to know which process to signal, and a session isn't ready until it finds one.
-- Its first message, a prompt, is how back-master knows that the host has started.
+- Its first message is how back-master knows that the host has started.
+- Its messages, and their order, were copied from a recording of real Octave.  Check there before changing them.
+- Octave prints in pieces, and the fake does too: `x = 5` arrives as `x = ` and `5`.  Use `waitForOutput`, not a single `data` event.
 - It logs to stderr, which appears in back-master's log.  Tests use this to see what reached Octave.
 
 ## Decisions that look odd

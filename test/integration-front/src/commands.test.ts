@@ -29,20 +29,20 @@ const test = useStack();
 test("assign and read a variable", async (stack) => {
 	const { client } = await stack.guest();
 	client.command("x = 5");
-	assert.strictEqual(await client.waitForOutput("stdout"), "x = 5\n");
+	await client.waitForOutput("stdout", "x = 5\n");
 	const { vars } = await client.waitFor("workspace");
 	assert.deepStrictEqual(vars.map((v: any) => [v.symbol, v.value]), [["x", "5"]]);
 	await client.waitForPrompt(2);
 
 	client.command("x");
-	assert.strictEqual(await client.waitForOutput("stdout"), "x = 5\n");
+	await client.waitForOutput("stdout", "x = 5\n");
 	await client.waitForPrompt(3);
 });
 
 test("error() goes to stderr", async (stack) => {
 	const { client } = await stack.guest();
 	client.command("error(\"boom\")");
-	assert.strictEqual(await client.waitForOutput("stderr"), "error: boom\n");
+	await client.waitForOutput("stderr", "error: boom\n");
 	await client.waitForPrompt(2);
 });
 
