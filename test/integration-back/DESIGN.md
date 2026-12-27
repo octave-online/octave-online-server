@@ -5,7 +5,7 @@ For agents and people changing these tests or the code they exercise.  `README.m
 
 ## Scope
 
-The system under test is **back-master**, including *back-filesystem* (which it runs in its own process) and the parts of *shared* that it uses.  It runs unmodified, as a child process, and is observed from outside: Redis messages, the Git repositories, its log and its exit status.
+The system under test is **back-master** and its **Redis** protocol, including *back-filesystem* (which it runs in its own process) and the parts of *shared* that it uses.  It runs unmodified, as a child process, and is observed from outside: Redis messages, the Git repositories, its log and its exit status.
 
 	test  <-- Redis -->  back-master  <-- stdio -->  fake octave-host --> "octave-cli"
 	  |                      |
@@ -18,13 +18,14 @@ Not covered:
 - GNU Octave itself and `back-octave/host.c`.  The fake copies their protocol, and no test compares the two, so a change to the protocol must be made in the fake by hand.
 - `session.implementation` values other than `unsafe`.  SELinux mode is a TODO.
 - Flavor mode.
-- The front server, which *test/integration-front* covers with *back-mock* in place of back-master.  No test runs the real front and back servers together.
+- The front server.  *test/integration-front* covers it and its Socket.IO protocol, with the real back-master behind it.
 
 ## Where things are
 
 | To change | Look in |
 |---|---|
-| Starting and stopping the servers, the test config, `session()`, `useStack` | `src/support/stack.ts` |
+| Starting and stopping the servers, `session()`, `useStack` | `src/support/stack.ts` |
+| Starting back-master, and most of its test config | `../support/back.ts` |
 | What the front server sends and receives, test users | `src/support/front.ts` |
 | Fake Octave commands | `../support/fake-octave.ts` |
 | The private Git server and `git.show()` | `../support/git.ts` |

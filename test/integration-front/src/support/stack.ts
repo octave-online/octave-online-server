@@ -24,14 +24,17 @@ import * as path from "path";
 import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "timers/promises";
 
-import { Client, connect } from "./client";
-import { Expire, writeConfig } from "./config";
+import { BackServer } from "../../../support/back";
+import { GitServer } from "../../../support/git";
 import { ROOT } from "../../../support/paths";
 import { Proc } from "../../../support/processes";
 import { getFreePort, Redis } from "../../../support/redis";
+import { Client, connect } from "./client";
+import { Mongo } from "./mongo";
 
-export interface StackOptions {
-	expire?: Expire;
+// Settings that replace those in Stack.writeConfig and config_defaults.hjson
+export interface Config {
+	[key: string]: any;
 }
 
 export interface Session {
@@ -39,21 +42,26 @@ export interface Session {
 	sessCode: string;
 }
 
-function requireBuilt(project: string, entry: string): string {
-	const file = path.join(ROOT, project, entry);
-	if (!fs.existsSync(file)) {
-		throw new Error(`${project} is not built.  Run: (cd ${path.join(ROOT, project)} && npm ci && npm run build)`);
-	}
-	return file;
+function merge(base: Config, changes: Config): Config {
+	const result = { ...base };
+	Object.keys(changes).forEach((key) => {
+		const isObject = [base[key], changes[key]].every((v) => v && typeof v === "object" && !Array.isArray(v));
+		result[key] = isObject ? merge(base[key], changes[key]) : changes[key];
+	});
+	return result;
 }
 
-// A private Redis, back-mock and front server
+// A private front server and back server, with their Redis, MongoDB and Git server.  Only Octave is fake.
 export class Stack {
 	public url = "";
 	public redis!: Redis;
-	public mock!: Proc;
+	public mongo!: Mongo;
+	public git!: GitServer;
+	public back!: Proc;
 	public front!: Proc;
-	private dir = fs.mkdtempSync(path.join(os.tmpdir(), "oo-integration-"));
+	private backServer!: BackServer;
+	private configPath = "";
+	private dir = fs.mkdtempSync(path.join(os.tmpdir(), "oo-integration-front-"));
 	private clients: Client[] = [];
 	private failure: Error|null = null;
 	private removeDir = () => fs.rmSync(this.dir, { recursive: true, force: true });
@@ -62,10 +70,10 @@ export class Stack {
 		process.on("exit", this.removeDir);
 	}
 
-	public static async start(options: StackOptions = {}): Promise<Stack> {
+	public static async start(config: Config = {}): Promise<Stack> {
 		const stack = new Stack();
 		try {
-			await stack.init(options);
+			await stack.init(config);
 			stack.throwIfFailed();
 		} catch(err) {
 			stack.dumpLogs();
@@ -75,29 +83,64 @@ export class Stack {
 		return stack;
 	}
 
-	private async init(options: StackOptions): Promise<void> {
-		const mockApp = requireBuilt("back-mock", "dist/src/app.js");
-		const frontApp = requireBuilt("front", "dist/app.js");
+	private async init(config: Config): Promise<void> {
+		this.git = new GitServer(this.dir);
+		// If one fails, let the others finish starting, so that stop() can stop them.
+		const results = await Promise.allSettled([
+			Redis.start(this.dir, this.onExit).then((redis) => this.redis = redis),
+			Mongo.start(this.dir, this.onExit).then((mongo) => this.mongo = mongo),
+			this.git.start(this.onExit)
+		]);
+		results.forEach((result) => {
+			if (result.status === "rejected") throw result.reason;
+		});
 
-		const onExit = (proc: Proc) => {
-			const err = new Error(`${proc.name} exited unexpectedly (${proc.exitStatus})`);
-			this.failure = this.failure || err;
-			this.clients.forEach((client) => client.fail(err));
-		};
-		this.redis = await Redis.start(this.dir, onExit);
+		this.backServer = await BackServer.create(this.dir, this.git);
+		this.url = `http://localhost:${await getFreePort()}`;
+		this.writeConfig(config);
+		await Promise.all([this.startBack(), this.startFront()]);
+	}
 
-		const env = {
+	private writeConfig(config: Config): void {
+		this.configPath = path.join(this.dir, "config.json");
+		// JSON is valid HJSON
+		fs.writeFileSync(this.configPath, JSON.stringify(merge(merge(this.backServer.config(), {
+			redis: { hostname: "localhost", port: this.redis.port },
+			mongo: this.mongo.config,
+			// Has the privacy.txt that front reads at startup, without building the client
+			front: { static_path: "client/app" },
+			// Out of the way.  A test about a limit sets its own.
+			session: {
+				legalTime: { guest: 60000, user: 60000 },
+				payloadLimit: { guest: 1e6, user: 1e6 }
+			}
+		}), config)));
+	}
+
+	private onExit = (proc: Proc) => {
+		const err = new Error(`${proc.name} exited unexpectedly (${proc.exitStatus})`);
+		this.failure = this.failure || err;
+		this.clients.forEach((client) => client.fail(err));
+	};
+
+	// A test can call startBack and startFront again after it has killed the process.
+	public async startBack(): Promise<void> {
+		this.back = this.backServer.start(this.configPath, this.onExit);
+		await this.backServer.waitUntilHealthy(this.back);
+	}
+
+	public async startFront(): Promise<void> {
+		const app = path.join(ROOT, "front", "dist", "app.js");
+		if (!fs.existsSync(app)) {
+			throw new Error(`front is not built.  Run: (cd ${path.join(ROOT, "front")} && npm ci && npm run build)`);
+		}
+		this.front = new Proc("front", process.execPath, [app], {
 			...process.env,
-			OO_CONFIG_PATH: writeConfig(this.dir, this.redis.port, options.expire),
+			OO_CONFIG_PATH: this.configPath,
 			DEBUG: "oo:*",
-			DEBUG_COLORS: "no"
-		};
-		const port = await getFreePort();
-		this.url = `http://localhost:${port}`;
-		this.mock = new Proc("back-mock", process.execPath, [mockApp], env, onExit);
-		this.front = new Proc("front", process.execPath, [frontApp], { ...env, PORT: String(port) }, onExit);
-
-		await this.mock.waitForOutput(/Mock back server started/);
+			DEBUG_COLORS: "no",
+			PORT: new URL(this.url).port
+		}, this.onExit);
 		// Before this, "/" can return 500
 		await this.front.waitForOutput(/i18next initialized/);
 		await this.waitForPing();
@@ -117,29 +160,31 @@ export class Stack {
 		throw new Error("front did not answer /ping");
 	}
 
-	public connect(factory = connect): Client {
-		const client = factory(this.url);
+	public connect(cookie = "", factory = connect): Client {
+		const client = factory(this.url, cookie);
 		this.clients.push(client);
 		if (this.failure) client.fail(this.failure);
 		return client;
 	}
 
 	// Connects and sends init, as the web client does
-	public async open(initData: object = {}, factory = connect): Promise<Client> {
-		const client = this.connect(factory);
+	public async open(initData: object = {}, cookie = "", factory = connect): Promise<Client> {
+		const client = this.connect(cookie, factory);
 		await client.waitFor("init");
 		client.send("init", initData);
 		return client;
 	}
 
-	// Opens a new guest session and waits until it is ready for commands
-	public async guest(factory = connect): Promise<Session> {
-		const client = await this.open({}, factory);
+	// Waits until a new session is ready for commands
+	public async ready(client: Client): Promise<Session> {
 		const { sessCode } = await client.waitFor("sesscode");
 		await client.waitFor("files-ready");
-		await client.waitFor("user");
-		await client.waitFor("prompt");
+		await client.waitForPrompt(1);
 		return { client, sessCode };
+	}
+
+	public async guest(factory = connect): Promise<Session> {
+		return this.ready(await this.open({}, "", factory));
 	}
 
 	public throwIfFailed(): void {
@@ -148,7 +193,7 @@ export class Stack {
 
 	// Run after the last test.  A new session shows that the servers survived the earlier ones, including their disconnects.
 	public async checkHealth(): Promise<void> {
-		if (!this.mock.expectExit) await this.guest();
+		if (this.back.exitStatus === null) await this.guest();
 		this.throwIfFailed();
 	}
 
@@ -158,24 +203,25 @@ export class Stack {
 	}
 
 	public dumpLogs(): void {
-		[this.redis && this.redis.proc, this.mock, this.front].forEach((proc) => proc && proc.dumpLog());
+		[this.redis && this.redis.proc, this.mongo && this.mongo.proc, ...this.git.procs, this.back, this.front]
+			.forEach((proc) => proc && proc.dumpLog());
 	}
 
 	public async stop(): Promise<void> {
 		this.closeClients();
-		// Redis last, so that the servers don't log errors about losing it
-		await Promise.all([this.front, this.mock].map((proc) => proc && proc.stop()));
-		if (this.redis) await this.redis.proc.stop();
+		// The servers first, so that they don't log errors about losing the others
+		await Promise.all([this.front, this.back].map((proc) => proc && proc.stop()));
+		await Promise.all([this.git.stop(), this.mongo && this.mongo.stop(), this.redis && this.redis.proc.stop()]);
 		this.removeDir();
 		process.removeListener("exit", this.removeDir);
 	}
 }
 
 // Starts one stack for the calling test file.  The returned function declares a test that uses it.
-export function useStack(options?: StackOptions) {
+export function useStack(config?: Config) {
 	let stack: Stack;
 	before(async () => {
-		stack = await Stack.start(options);
+		stack = await Stack.start(config);
 	});
 	after(async () => {
 		if (!stack) return;

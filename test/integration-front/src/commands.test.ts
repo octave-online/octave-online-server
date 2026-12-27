@@ -21,7 +21,6 @@
 import * as assert from "assert";
 import { createHash } from "crypto";
 
-import { Received } from "./support/client";
 import { useStack } from "./support/stack";
 
 const test = useStack();
@@ -30,7 +29,7 @@ test("assign and read a variable", async (stack) => {
 	const { client } = await stack.guest();
 	client.command("x = 5");
 	await client.waitForOutput("stdout", "x = 5\n");
-	const { vars } = await client.waitFor("workspace");
+	const { vars } = await client.waitFor("workspace", (d) => d.vars.length > 0);
 	assert.deepStrictEqual(vars.map((v: any) => [v.symbol, v.value]), [["x", "5"]]);
 	await client.waitForPrompt(2);
 
@@ -46,24 +45,48 @@ test("error() goes to stderr", async (stack) => {
 	await client.waitForPrompt(2);
 });
 
+test("pasted lines run in order, including a loop", async (stack) => {
+	const { client } = await stack.guest();
+	client.command("a = 1\n% note\n\nfor i = 1:2\ni\nend\na");
+	await client.waitForPrompt(4);
+	// Octave shows "> " when it needs the rest of a loop, which depends on timing
+	assert.strictEqual(client.output("stdout").replace(/> /g, ""), "a = 1\ni = 1\ni = 2\na = 1\n");
+});
+
+test("the stop button interrupts a command, and the session still works", async (stack) => {
+	const { client } = await stack.guest();
+	client.command("while true; end");
+	client.send("signal");
+	await client.waitForPrompt(2);
+	client.command("disp(\"still here\")");
+	await client.waitForOutput("stdout", "still here\n");
+});
+
 test("large output arrives whole, before the prompt", async (stack) => {
 	const { client } = await stack.guest();
-	client.command("bigoutput");
+	client.command("disp(repmat(\"x\", 1, 50000))");
 	await client.waitForPrompt(2);
-	const output = client.events.findIndex((e) => e.name === "data" && e.data.type === "stdout");
 	const prompt = client.events.findIndex((e) => e.name === "prompt" && e.data.line_number === 2);
-	assert.ok(output !== -1 && output < prompt, "output did not arrive before the prompt");
-	assert.strictEqual(client.events[output].data.data, "x".repeat(50000) + "\n");
+	assert.strictEqual(client.output("stdout"), "x".repeat(50000) + "\n");
+	assert.ok(!client.events.slice(prompt).some((e) => e.name === "data"), "output arrived after the prompt");
 });
 
 test("plot sends matching plotd and plote", async (stack) => {
 	const { client } = await stack.guest();
-	client.command("plot(1)");
+	client.command("plot(1:3)");
 	const plotd = await client.waitFor("plotd");
+	assert.match(plotd.content, /<svg/);
 	const plote = await client.waitFor("plote");
 	assert.strictEqual(plote.id, plotd.id);
 	assert.strictEqual(plote.md5, createHash("md5").update(plotd.content, "utf-8").digest("hex"));
+	assert.strictEqual(plote.command_number, 2);
 	await client.waitForPrompt(2);
+});
+
+test("clc clears the screen", async (stack) => {
+	const { client } = await stack.guest();
+	client.command("clc");
+	assert.deepStrictEqual(await client.waitFor("ctrl"), { command: "clc" });
 });
 
 test("two guests stay isolated", async (stack) => {
@@ -79,10 +102,6 @@ test("two guests stay isolated", async (stack) => {
 	b.client.command("x");
 	await a.client.waitForPrompt(3);
 	await b.client.waitForPrompt(3);
-
-	const stdout = (events: Received[]) => events
-		.filter((e) => e.name === "data" && e.data.type === "stdout")
-		.map((e) => e.data.data);
-	assert.deepStrictEqual(stdout(a.client.events), ["x = 1\n"]);
-	assert.deepStrictEqual(stdout(b.client.events), ["x = 2\n"]);
+	assert.strictEqual(a.client.output("stdout"), "x = 1\n");
+	assert.strictEqual(b.client.output("stdout"), "x = 2\n");
 });

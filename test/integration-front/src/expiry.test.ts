@@ -24,16 +24,19 @@ import { useStack } from "./support/stack";
 
 // Kills the back server and uses short timeouts, so it has its own file.
 const test = useStack({
-	expire: {
-		interval: 500,
-		timeout: 2000,
-		timeoutShort: 2000
+	redis: {
+		expire: {
+			// Whole seconds: Redis rejects anything else
+			interval: 500,
+			timeout: 2000,
+			timeoutShort: 2000
+		}
 	}
 });
 
 test("a session expires when the back server dies", async (stack) => {
 	const { client } = await stack.guest();
 	// SIGTERM would send "Server Maintenance" instead
-	await stack.mock.kill("SIGKILL");
+	await stack.back.kill("SIGKILL");
 	assert.strictEqual(await client.waitFor("destroy-u", undefined, 20000), "Octave Session Expired");
 });

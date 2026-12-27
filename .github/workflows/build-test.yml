@@ -57,7 +57,8 @@ jobs:
     - name: Install
       run: |
         (cd shared && npm ci)
-        (cd back-mock && npm ci && npm run build)
+        (cd back-filesystem && npm ci)
+        (cd back-master && npm ci --ignore-scripts)
         (cd front && npm ci && npm run build)
         (cd test/integration-front && npm ci)
     - name: Test

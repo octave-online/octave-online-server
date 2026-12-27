@@ -25,8 +25,9 @@ import { Client } from "../../../support/recorder";
 
 export * from "../../../support/recorder";
 
-export function connect(url: string): Client {
-	const socket = io(url, { forceNew: true, reconnection: false });
+// Pass the cookie of a signed-in user, or nothing for a guest.
+export function connect(url: string, cookie = ""): Client {
+	const socket = io(url, { forceNew: true, reconnection: false, extraHeaders: cookie ? { cookie } : {} });
 	const client = new Client(socket);
 	socket.onAny((name, data) => client.record(name, data));
 	return client;
