@@ -55,6 +55,7 @@ export class Stack {
 	public front!: Proc;
 	private dir = fs.mkdtempSync(path.join(os.tmpdir(), "oo-integration-"));
 	private clients: Client[] = [];
+	private failure: Error|null = null;
 	private removeDir = () => fs.rmSync(this.dir, { recursive: true, force: true });
 
 	private constructor() {
@@ -65,6 +66,7 @@ export class Stack {
 		const stack = new Stack();
 		try {
 			await stack.init(options);
+			stack.throwIfFailed();
 		} catch(err) {
 			stack.dumpLogs();
 			await stack.stop();
@@ -79,6 +81,7 @@ export class Stack {
 
 		const onExit = (proc: Proc) => {
 			const err = new Error(`${proc.name} exited unexpectedly (${proc.exitStatus})`);
+			this.failure = this.failure || err;
 			this.clients.forEach((client) => client.fail(err));
 		};
 		this.redis = await Redis.start(this.dir, onExit);
@@ -117,6 +120,7 @@ export class Stack {
 	public connect(factory = connect): Client {
 		const client = factory(this.url);
 		this.clients.push(client);
+		if (this.failure) client.fail(this.failure);
 		return client;
 	}
 
@@ -136,6 +140,16 @@ export class Stack {
 		await client.waitFor("user");
 		await client.waitFor("prompt");
 		return { client, sessCode };
+	}
+
+	public throwIfFailed(): void {
+		if (this.failure) throw this.failure;
+	}
+
+	// Run after the last test.  A new session shows that the servers survived the earlier ones, including their disconnects.
+	public async checkHealth(): Promise<void> {
+		if (!this.mock.expectExit) await this.guest();
+		this.throwIfFailed();
 	}
 
 	public closeClients(): void {
@@ -164,13 +178,23 @@ export function useStack(options?: StackOptions) {
 		stack = await Stack.start(options);
 	});
 	after(async () => {
-		if (stack) await stack.stop();
+		if (!stack) return;
+		try {
+			await stack.checkHealth();
+		} catch(err) {
+			stack.dumpLogs();
+			throw err;
+		} finally {
+			await stack.stop();
+		}
 	});
 
 	return (name: string, fn: (stack: Stack) => Promise<void>) => {
 		test(name, async () => {
 			try {
+				if (stack) stack.throwIfFailed();
 				await fn(stack);
+				stack.throwIfFailed();
 			} catch(err) {
 				if (stack) stack.dumpLogs();
 				throw err;

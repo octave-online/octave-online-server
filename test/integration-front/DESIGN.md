@@ -42,7 +42,8 @@ Each of these prevents a flaky or misleading test.
 - Every wait has its own timeout, shorter than `--test-timeout`, so that the failure names what was missing and the stack is still stopped.
 - `Client.waitFor` returns each event once.  It can return an event that arrived before the call, so pass a predicate (or use `waitForPrompt`) when an earlier event of the same name could match.
 - To assert the order of events, compare their positions in `client.events`; the order of `waitFor` calls proves nothing.
-- A process that exits without being stopped or killed by the test fails all pending waits.
+- A process that exits without being stopped or killed by the test fails pending and later waits, and the test running then or next.
+- After the last test, `useStack` opens one more session (unless the test killed the mock), so that a crash caused by that test's disconnect still fails the file.
 
 **Protocol**
 

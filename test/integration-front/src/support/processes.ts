@@ -29,9 +29,10 @@ const running = new Set<Proc>();
 export class Proc {
 	public output = "";
 	public exitStatus: string|null = null;
+	// Set once the test stops or kills the process
+	public expectExit = false;
 	public readonly exited: Promise<void>;
 	private child: ChildProcess;
-	private expectExit = false;
 	private outputListeners = new Set<() => void>();
 
 	constructor(public readonly name: string, command: string, args: string[], env: NodeJS.ProcessEnv, onUnexpectedExit: (proc: Proc) => void) {
