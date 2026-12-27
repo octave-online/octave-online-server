@@ -16,11 +16,7 @@
 # along with Octave Online Server.  If not, see
 # <https://www.gnu.org/licenses/>.
 
-# EL 8:
-FROM rockylinux:8
-
-# EL 9:
-# FROM rockylinux:9
+FROM rockylinux:9
 
 WORKDIR /root
 
@@ -37,10 +33,10 @@ RUN yum install -y \
 	yum-utils
 
 # EL 8:
-RUN dnf config-manager --set-enabled powertools
+# RUN dnf config-manager --set-enabled powertools
 
 # EL 9:
-# RUN dnf config-manager --set-enabled crb
+RUN dnf config-manager --set-enabled crb
 
 # Library dependencies for Octave (and other deps only in EPEL)
 RUN yum install -y \
