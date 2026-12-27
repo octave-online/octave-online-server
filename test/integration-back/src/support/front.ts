@@ -81,7 +81,13 @@ export class Front {
 	// OO_CONFIG_PATH must be set first, because @oo/shared reads it when loaded.
 	public static async connect(): Promise<Front> {
 		const front = new Front();
-		await front.init();
+		try {
+			await front.init();
+		} catch(err) {
+			// Otherwise the clients keep reconnecting, and the test process never exits.
+			front.stop();
+			throw err;
+		}
 		return front;
 	}
 
