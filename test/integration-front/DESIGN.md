@@ -13,6 +13,8 @@ The system under test is the **front server** and its **Socket.IO** and HTTP pro
 
 *test/integration-back* covers the other protocol, Redis, by taking the front server's place.  Test new behaviour in both when both protocols carry it: a bug can hide when front and back make the same wrong assumption.
 
+What Octave itself does belongs in *test/integration-back*, which also runs with real Octave.  Front never talks to Octave, so these tests need only enough of it to cause what front has to handle, and should pass with any Octave.
+
 Focus on well-formed input: what the web client sends, in an order that a user can cause.
 
 Not covered:
@@ -54,7 +56,7 @@ Each of these prevents a flaky or misleading test.
 
 - Wait for an event or a log line, not for a length of time.  The exception is asserting that something does *not* happen (see the `skipCreate` test).
 - Every wait has its own timeout, shorter than `--test-timeout`, so that the failure names what was missing and the stack is still stopped.
-- `Client.waitFor` returns each event once.  It can return an event that arrived before the call, so pass a predicate (or use `waitForPrompt`) when an earlier event of the same name could match.
+- `Client.waitFor` returns each event once.  It can return an event that arrived before the call, so pass a predicate (or use `waitForPrompt` or `skip`) when an earlier event of the same name could match.
 - Octave prints in pieces: `x = 5` can arrive as `x = ` and `5`.  Use `waitForOutput`, or `output` after the next prompt, not a single `data` event.
 - Use `stack.leave()` before a user comes back.  Their files are pushed after the page closes, and a new session doesn't wait for that (octave-online/private#21).
 - To assert the order of events, compare their positions in `client.events`; the order of `waitFor` calls proves nothing.
@@ -62,6 +64,11 @@ Each of these prevents a flaky or misleading test.
 - After the last test, `useStack` opens one more session, so that a crash caused by that test's disconnect still fails the file.
 - Only one mechanism should be able to pass a test.  For example, the back server also ends a session that is idle, so a test about expiry must check the reason, which `stack.sessionEnded()` returns.
 - The time and output limits are set far out of the way.  A test about a limit sets it for its whole file.
+
+**Octave**
+
+- Use only statements that the fake understands, listed in `../support/fake-octave.ts`.  *test/integration-back*'s `DESIGN.md` says how to add one.
+- Don't depend on its timing, or on what else is in the workspace: real Octave can take over 2 s to start, and sets `ans`.
 
 **Protocol**
 

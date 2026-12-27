@@ -25,7 +25,7 @@ Your `config.hjson` is not read.  Each test file starts its own servers on free 
 
 This runs the same servers on port 8080, or on `PORT`, and prints a link that signs you in.  Use it to try changes without installing Octave, MongoDB or a sandbox.  For the web page to work, install the client's dependencies first; see *client/README.md*.
 
-The fake Octave understands only a few statements, listed in `../support/fake-octave.ts`.
+The fake Octave understands only a few statements, listed in `../support/fake-octave.ts`.  To use a real one, here or in the tests, set `OO_TEST_OCTAVE_HOST`; see *test/integration-back/README.md*.
 
 ## Changing the tests
 

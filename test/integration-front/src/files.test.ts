@@ -67,14 +67,6 @@ test("deleting a missing file reports an error", async (stack) => {
 	await client.waitForOutput("stderr", "missing.m does not exist");
 });
 
-test("a saved script runs", async (stack) => {
-	const { client } = await stack.guest();
-	client.send("save", { filename: "hello.m", content: "disp(\"hello\")\ny = 2\n" });
-	await client.waitFor("saved");
-	client.command("hello");
-	await client.waitForOutput("stdout", "hello\ny = 2\n");
-});
-
 test("an uploaded file is listed and can be read", async (stack) => {
 	const { client } = await stack.guest();
 	const content = Buffer.from("1,2,3\n", "utf-8");
@@ -89,11 +81,4 @@ test("an uploaded file is listed and can be read", async (stack) => {
 
 	client.command("printf(\"%s\", fileread(\"data.csv\"))");
 	await client.waitForOutput("stdout", "1,2,3\n");
-});
-
-test("a file that Octave writes appears in the list", async (stack) => {
-	const { client } = await stack.guest();
-	client.command("dlmwrite(\"out.csv\", 5)");
-	await client.waitForPrompt(2);
-	assert.deepStrictEqual(Object.keys(await list(client)), ["out.csv"]);
 });

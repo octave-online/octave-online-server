@@ -21,16 +21,14 @@
 // Stands in for GNU Octave.  Speaks the JSON protocol that octave-host relays, with the messages and the
 // order that Octave uses (libinterp/corefcn/octave-json-link.cc in the Octave sources).
 //
-// Understands only the statements below.  They are valid Octave and must do the same there, because
-// test/integration-front also runs with real Octave.  Anything else is an error.
+// Understands only the statements below, and must do the same as Octave for each.  To keep it so, every one of
+// them is used in test/integration-back, which also runs with real Octave.  Anything else is an error.
 //
 //   x = 5       x       disp(5)       disp("text")       disp(repmat("x", 1, 50000))
 //   error("message")       pause(0.5)       while true; end       clc       plot(1:3)       exit
 //   dlmwrite("file", 5)       printf("%s", fileread("file"))
+//   disp(urlread("url"))       disp(urlread("url", "get", {"name", "value"}))
 //   for i = 1:3 ... end, on separate lines       name, which runs name.m       % comments
-//
-// One statement is not Octave:
-//   emit ["name", data]   sends an arbitrary message
 
 import * as fs from "fs";
 import * as path from "path";
@@ -50,6 +48,7 @@ let block: string[]|null = null;
 let onInput: (() => void)|null = null;
 let onShutdownAnswer: (() => void)|null = null;
 let onInterrupt: (() => void)|null = null;
+let onUrlAnswer: ((answer: [boolean, string]) => void)|null = null;
 
 function send(name: string, data: unknown): void {
 	process.stdout.write(JSON.stringify([name, data]));
@@ -104,6 +103,15 @@ function readFile(filename: string): string {
 	}
 }
 
+// back-master makes the request, because Octave has no network access.
+async function readUrl(url: string, action: string, param: string[]): Promise<string> {
+	send("request-url", { action, param, url });
+	const [success, result] = await new Promise<[boolean, string]>((resolve) => onUrlAnswer = resolve);
+	onUrlAnswer = null;
+	if (!success) throw new OctaveError(`urlread: ${result}`);
+	return Buffer.from(result, "base64").toString("utf-8");
+}
+
 function display(name: string): void {
 	// Octave's output often arrives in pieces
 	send("out", `${name} = `);
@@ -146,9 +154,8 @@ async function run(line: string): Promise<void> {
 		send("out", readFile(m[1]));
 	} else if (/^plot\(.*\)$/.test(statement)) {
 		send("show-static-plot", { command_number: lineNumber, content: "<svg>plot</svg>" });
-	} else if ((m = /^emit (.*)$/.exec(statement))) {
-		const [name, data] = JSON.parse(m[1]);
-		send(name, data);
+	} else if ((m = /^disp\(urlread\("([^"]*)"(?:, "(get)", \{(.*)\})?\)\)$/.exec(statement))) {
+		send("out", await readUrl(m[1], m[2] || "", JSON.parse(`[${m[3] || ""}]`)) + "\n");
 	} else if (variables.has(statement)) {
 		display(statement);
 	} else if (/^\w+$/.test(statement) && fs.existsSync(statement + ".m")) {
@@ -215,6 +222,8 @@ new JSONStreamSafe(process.stdin).on("data", ([name, data]: [string, any]) => {
 		if (onInput) onInput();
 	} else if (name === "confirm-shutdown-answer") {
 		if (data && onShutdownAnswer) onShutdownAnswer();
+	} else if (name === "request-url-answer") {
+		if (onUrlAnswer) onUrlAnswer(data);
 	}
 });
 process.stdin.on("end", () => process.exit(0));

@@ -29,28 +29,14 @@ test("assign and read a variable", async (stack) => {
 	const { client } = await stack.guest();
 	client.command("x = 5");
 	await client.waitForOutput("stdout", "x = 5\n");
-	const { vars } = await client.waitFor("workspace", (d) => d.vars.length > 0);
-	assert.deepStrictEqual(vars.map((v: any) => [v.symbol, v.value]), [["x", "5"]]);
+	const isX = (v: any) => v.symbol === "x";
+	const { vars } = await client.waitFor("workspace", (d) => d.vars.some(isX));
+	assert.strictEqual(vars.find(isX).value, "5");
 	await client.waitForPrompt(2);
 
 	client.command("x");
 	await client.waitForOutput("stdout", "x = 5\n");
 	await client.waitForPrompt(3);
-});
-
-test("error() goes to stderr", async (stack) => {
-	const { client } = await stack.guest();
-	client.command("error(\"boom\")");
-	await client.waitForOutput("stderr", "error: boom\n");
-	await client.waitForPrompt(2);
-});
-
-test("pasted lines run in order, including a loop", async (stack) => {
-	const { client } = await stack.guest();
-	client.command("a = 1\n% note\n\nfor i = 1:2\ni\nend\na");
-	await client.waitForPrompt(4);
-	// Octave shows "> " when it needs the rest of a loop, which depends on timing
-	assert.strictEqual(client.output("stdout").replace(/> /g, ""), "a = 1\ni = 1\ni = 2\na = 1\n");
 });
 
 test("the stop button interrupts a command, and the session still works", async (stack) => {
@@ -81,12 +67,6 @@ test("plot sends matching plotd and plote", async (stack) => {
 	assert.strictEqual(plote.md5, createHash("md5").update(plotd.content, "utf-8").digest("hex"));
 	assert.strictEqual(plote.command_number, 2);
 	await client.waitForPrompt(2);
-});
-
-test("clc clears the screen", async (stack) => {
-	const { client } = await stack.guest();
-	client.command("clc");
-	assert.deepStrictEqual(await client.waitFor("ctrl"), { command: "clc" });
 });
 
 test("two guests stay isolated", async (stack) => {

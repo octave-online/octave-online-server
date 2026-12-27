@@ -20,17 +20,17 @@
 
 import * as assert from "assert";
 
-import { Client } from "./support/client";
 import { useStack } from "./support/stack";
 import { emailOf } from "./support/users";
 
-const LEGAL_TIME = 1500;
+const LEGAL_TIME = 2500;
 const ACKNOWLEDGE_DELAY = 1000;
 
+// test/integration-back tests what the limits do.  Here, front has to look them up and pass on what the user does.
 const test = useStack({
 	session: {
-		legalTime: { guest: LEGAL_TIME, user: LEGAL_TIME },
-		payloadLimit: { guest: 5000, user: 5000 },
+		legalTime: { user: LEGAL_TIME },
+		payloadLimit: { user: 5000 },
 		payloadAcknowledgeDelay: ACKNOWLEDGE_DELAY
 	},
 	tiers: {
@@ -41,60 +41,39 @@ const test = useStack({
 	}
 });
 
-const OUT_OF_TIME = "!!! OUT OF TIME !!!\n";
+const SLOW_COMMAND = `pause(${(LEGAL_TIME + 1000) / 1000})`;
 
-async function assertUsable(client: Client, lineNumber: number) {
-	await client.waitForPrompt(lineNumber);
-	client.command("disp(\"usable\")");
-	await client.waitForOutput("stdout", "usable\n");
-}
+test("a paid user gets a longer time limit", async (stack) => {
+	const free = await stack.user("free_user");
+	free.client.command(SLOW_COMMAND);
+	await free.client.waitForOutput("stderr", "!!! OUT OF TIME !!!\n");
 
-// TODO: Also test the last of several pasted lines, which sometimes has no limit (octave-online/private#23).
-test("a slow command is stopped at the time limit", async (stack) => {
-	const { client } = await stack.guest();
-	client.command("while true; end");
-	await client.waitForOutput("stderr", OUT_OF_TIME);
-	await assertUsable(client, 2);
+	await stack.signIn("paid_user");
+	await stack.mongo.db.collection("users").updateOne({ email: emailOf("paid_user") }, { $set: { tier_override: "paid" } });
+	const paid = await stack.user("paid_user");
+	paid.client.command(SLOW_COMMAND);
+	await paid.client.waitForPrompt(2);
+	assert.strictEqual(paid.client.output("stderr"), "");
 });
 
 test("adding time lets a slow command finish", async (stack) => {
-	const { client } = await stack.guest();
-	client.command(`pause(${(LEGAL_TIME + 1000) / 1000})`);
+	const { client } = await stack.user("slow_user");
+	client.command(SLOW_COMMAND);
 	client.send("oo.add_time");
 	await client.waitForPrompt(2);
 	assert.strictEqual(client.output("stderr"), "");
 });
 
-test("a paid user gets a longer time limit", async (stack) => {
-	await stack.signIn("paid_user");
-	await stack.mongo.db.collection("users").updateOne({ email: emailOf("paid_user") }, { $set: { tier_override: "paid" } });
-	const { client } = await stack.user("paid_user");
-	client.command(`pause(${(LEGAL_TIME + 1000) / 1000})`);
-	await client.waitForPrompt(2);
-	assert.strictEqual(client.output("stderr"), "");
-});
-
-// Prints more than the limit, and keeps running.  Octave has to be busy when it is paused (octave-online/private#22).
-async function printTooMuch(client: Client, pause: number) {
+test("long output is paused until the user continues", async (stack) => {
+	const { client } = await stack.user("verbose_user");
+	// Octave has to be busy when it is paused (octave-online/private#22), and still be when an ignored pause would end.
+	const pause = (ACKNOWLEDGE_DELAY + 500) / 1000;
 	client.send("save", { filename: "verbose.m", content: `disp(repmat("x", 1, 50000))\npause(${pause})\ndisp("finished")\n` });
 	await client.waitFor("saved");
 	client.command("verbose");
 	assert.deepStrictEqual(await client.waitFor("payload-paused"), { delay: ACKNOWLEDGE_DELAY });
-}
-
-test("long output is paused until the user continues", async (stack) => {
-	const { client } = await stack.guest();
-	await printTooMuch(client, 0.5);
 	client.send("oo.acknowledge_payload");
-	await assertUsable(client, 2);
-	assert.strictEqual(client.output("stdout"), "x".repeat(50000) + "\nfinished\nusable\n");
+	await client.waitForPrompt(2);
+	assert.strictEqual(client.output("stdout"), "x".repeat(50000) + "\nfinished\n");
 	assert.strictEqual(client.output("stderr"), "");
-});
-
-test("long output is stopped if the user does not continue", async (stack) => {
-	const { client } = await stack.guest();
-	await printTooMuch(client, 5 + ACKNOWLEDGE_DELAY / 1000);
-	await client.waitForOutput("stderr", "!!! PAYLOAD TOO LARGE !!!\n");
-	await assertUsable(client, 2);
-	assert.ok(!client.output("stdout").includes("finished"));
 });

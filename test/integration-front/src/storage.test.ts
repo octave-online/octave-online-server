@@ -21,7 +21,6 @@
 import * as assert from "assert";
 
 import { useStack } from "./support/stack";
-import { textFiles } from "./support/users";
 
 const test = useStack();
 
@@ -57,17 +56,6 @@ test("changes, renames and deletions are kept", async (stack) => {
 
 	const third = await stack.user("organizer");
 	assert.deepStrictEqual(third.files, { "changed.m": "changed", "new name.m": "old name.m" });
-});
-
-test("a file that Octave writes is kept, and shows after a refresh", async (stack) => {
-	const first = await stack.user("writer");
-	first.client.command("dlmwrite(\"out.csv\", 5)");
-	await first.client.waitForPrompt(2);
-	first.client.send("refresh");
-	assert.deepStrictEqual(textFiles(await first.client.waitFor("user")), { "out.csv": "5\n" });
-	await stack.leave(first);
-
-	assert.deepStrictEqual((await stack.user("writer")).files, { "out.csv": "5\n" });
 });
 
 test("a user's two sessions merge their files", async (stack) => {

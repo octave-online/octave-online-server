@@ -27,18 +27,18 @@ const test = useStack({
 	session: { urlreadPatterns: ["^127\\.0\\.0\\.1$"] }
 });
 
-// The fake Octave logs the answer that it receives.  Real Octave would return it from urlread().
+// back-master makes the request for Octave, which has no network access in production.
 
 test("Octave can read a URL on an allowed host", async (stack) => {
 	const server = http.createServer((req, res) => res.end(`${req.method} ${req.url}`));
 	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 	try {
-		const { port } = server.address() as AddressInfo;
+		const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/data`;
 		const { client } = await stack.session();
-		const request = { url: `http://127.0.0.1:${port}/data`, param: ["q", "1"], action: "get" };
-		client.command("emit " + JSON.stringify(["request-url", request]));
-		const answer = Buffer.from("GET /data?q=1", "utf-8").toString("base64");
-		await stack.back.waitForOutput(new RegExp(`received \\["request-url-answer",\\[true,"${answer}"\\]\\]`));
+		client.command(`disp(urlread("${url}"))`);
+		await client.waitForOutput("stdout", "GET /data\n");
+		client.command(`disp(urlread("${url}", "get", {"q", "1"}))`);
+		await client.waitForOutput("stdout", "GET /data?q=1\n");
 	} finally {
 		server.close();
 	}
@@ -46,6 +46,7 @@ test("Octave can read a URL on an allowed host", async (stack) => {
 
 test("Octave can't read a URL on another host", async (stack) => {
 	const { client } = await stack.session();
-	client.command("emit " + JSON.stringify(["request-url", { url: "http://localhost/", param: [], action: "get" }]));
-	await stack.back.waitForOutput(/received \["request-url-answer",\[false,"The hostname localhost is not whitelisted/);
+	client.command("disp(urlread(\"http://localhost/\"))");
+	await client.waitForOutput("stderr", "error: urlread: The hostname localhost is not whitelisted");
+	await client.waitForPrompt(2);
 });
