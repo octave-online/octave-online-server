@@ -18,7 +18,22 @@
  * <https://www.gnu.org/licenses/>.
  */
 
-import * as path from "path";
+// "npm start" runs the servers for use in a browser, until interrupted.
 
-// The top-level directory of the repository
-export const ROOT = path.resolve(__dirname, "..", "..", "..", "..");
+/* eslint-disable no-console */
+
+import { Stack } from "./support/stack";
+import { signInLink } from "./support/users";
+
+async function main(): Promise<void> {
+	const stack = await Stack.start({}, Number(process.env.PORT) || 8080);
+	console.log(`Front server: ${stack.url}`);
+	console.log(`Sign in as user@example.com: ${await signInLink(stack.url, "user@example.com")}`);
+	// processes.ts then stops the servers.
+	console.log("Press Ctrl-C to stop.  All data is then deleted.");
+}
+
+main().catch((err) => {
+	console.error(err);
+	process.exit(1);
+});

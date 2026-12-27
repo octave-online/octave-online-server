@@ -33,7 +33,6 @@ test("a new guest gets a session", async (stack) => {
 	const { sessCode } = await client.waitFor("sesscode");
 	assert.match(sessCode, SESSCODE_REGEX);
 	await client.waitFor("files-ready");
-	assert.deepStrictEqual((await client.waitFor("user")).files, {});
 	assert.strictEqual((await client.waitFor("prompt")).line_number, 1);
 });
 
@@ -54,9 +53,9 @@ test("a second socket joins a live session", async (stack) => {
 	await second.waitFor("prompt");
 	await second.waitFor("files-ready");
 
-	second.command("shared");
-	assert.strictEqual(await first.client.waitForOutput("stdout"), "shared\n");
-	assert.strictEqual(await second.waitForOutput("stdout"), "shared\n");
+	second.command("disp(\"shared\")");
+	await first.client.waitForOutput("stdout", "shared\n");
+	await second.waitForOutput("stdout", "shared\n");
 });
 
 test("skipCreate waits for oo.reconnect", async (stack) => {

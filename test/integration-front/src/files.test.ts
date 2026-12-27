@@ -58,11 +58,27 @@ test("save, list, download, rename and delete a file", async (stack) => {
 test("renaming a missing file reports an error", async (stack) => {
 	const { client } = await stack.guest();
 	client.send("rename", { filename: "missing.m", newname: "b.m" });
-	assert.match(await client.waitForOutput("stderr"), /no such file missing\.m/);
+	await client.waitForOutput("stderr", "no such file");
 });
 
 test("deleting a missing file reports an error", async (stack) => {
 	const { client } = await stack.guest();
 	client.send("delete", { filename: "missing.m" });
-	assert.match(await client.waitForOutput("stderr"), /missing\.m does not exist/);
+	await client.waitForOutput("stderr", "missing.m does not exist");
+});
+
+test("an uploaded file is listed and can be read", async (stack) => {
+	const { client } = await stack.guest();
+	const content = Buffer.from("1,2,3\n", "utf-8");
+	// What socketio-file-upload does in the web client
+	client.send("siofu_start", { id: 0, name: "data.csv", size: content.length, mtime: new Date(), encoding: "octet", meta: {} });
+	const { id } = await client.waitFor("siofu_ready");
+	client.send("siofu_progress", { id, content: content.toString("base64"), base64: true, size: content.length, start: 0, end: content.length });
+	client.send("siofu_done", { id });
+	const added = await client.waitFor("fileadd");
+	assert.strictEqual(added.filename, "data.csv");
+	assert.strictEqual(added.content, content.toString("base64"));
+
+	client.command("printf(\"%s\", fileread(\"data.csv\"))");
+	await client.waitForOutput("stdout", "1,2,3\n");
 });

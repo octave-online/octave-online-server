@@ -18,27 +18,16 @@
  * <https://www.gnu.org/licenses/>.
  */
 
-import * as fs from "fs";
-import * as path from "path";
-
-export interface Expire {
-	interval: number;
-	timeout: number;
-	timeoutShort: number;
+export interface Config {
+	[key: string]: any;
 }
 
-// Writes a config file for one stack and returns its path.  JSON is valid HJSON.
-export function writeConfig(dir: string, redisPort: number, expire?: Expire): string {
-	const configPath = path.join(dir, "config.json");
-	fs.writeFileSync(configPath, JSON.stringify({
-		redis: {
-			hostname: "localhost",
-			port: redisPort,
-			...(expire && { expire })
-		},
-		mongo: { hostname: "" },
-		// Has the privacy.txt that front reads at startup, without building the client
-		front: { static_path: "client/app" }
-	}));
-	return configPath;
+// Returns a copy of "base" with the settings in "changes" replaced.  Objects are merged; arrays are not.
+export function merge(base: Config, changes: Config): Config {
+	const result = { ...base };
+	Object.keys(changes).forEach((key) => {
+		const areObjects = [base[key], changes[key]].every((v) => v && typeof v === "object" && !Array.isArray(v));
+		result[key] = areObjects ? merge(base[key], changes[key]) : changes[key];
+	});
+	return result;
 }

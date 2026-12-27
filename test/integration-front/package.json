@@ -1,16 +1,19 @@
 {
   "name": "@oo/integration-front",
   "version": "0.0.0",
-  "description": "Integration tests for the front server, using back-mock and a private Redis",
+  "description": "Integration tests for the front server, using the real back server and a fake Octave",
   "scripts": {
     "build": "tsc",
-    "test": "tsc && node --test --test-timeout=120000 dist/*.test.js"
+    "start": "tsc && node dist/integration-front/src/start.js",
+    "test": "tsc && node dist/integration-front/src/support/mongo.js && node --test --test-timeout=120000 dist/integration-front/src/*.test.js"
   },
   "author": "Octave Online LLC",
   "license": "AGPL-3.0",
   "private": true,
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "mongodb": "^7.0.0",
+    "mongodb-memory-server-core": "^12.0.0",
     "socket.io-client": "^4.8.0",
     "socket.io-client-v2": "npm:socket.io-client@^2.4.0",
     "typescript": "^4.1.3"

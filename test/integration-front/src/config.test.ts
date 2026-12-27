@@ -25,7 +25,7 @@ import * as os from "os";
 import * as path from "path";
 import { test } from "node:test";
 
-import { ROOT } from "./support/paths";
+import { ROOT } from "../../support/paths";
 
 function loadConfig(configPath: string) {
 	const script = `process.stdout.write(JSON.stringify(require(${JSON.stringify(path.join(ROOT, "shared", "config"))}).redis))`;

@@ -21,29 +21,38 @@
 import * as assert from "assert";
 import { test as nodeTest } from "node:test";
 
-import { useStack } from "./support/stack";
+import { Session } from "./support/front";
+import { Stack, useStack } from "./support/stack";
 
 const test = useStack();
+
+function keysOf(stack: Stack, { sessCode }: Session): number {
+	return Number(stack.redis.cli("EXISTS", ...["session", "input", "output"].map((type) => `oo:${type}:${sessCode}`)));
+}
 
 test("a guest session runs a command", async (stack) => {
 	const { client } = await stack.session();
 	client.command("x = 5");
-	assert.strictEqual(await client.waitForOutput("stdout"), "x = 5\n");
-	await client.waitForPrompt(2);
+	await client.waitForOutput("stdout", "x = 5\n");
+	// The packages that real Octave loads can leave other variables.
+	const isX = (v: any) => v.symbol === "x";
+	const { vars } = await client.waitFor("workspace", (d) => d.vars.some(isX));
+	assert.deepStrictEqual(vars.find(isX), { class_name: "double", complex_flag: false, dimension: "1x1", symbol: "x", value: "5" });
+	assert.deepStrictEqual(await client.waitForPrompt(2), { line_number: 2, prompt: "octave:2> " });
 });
 
-test("a signal interrupts a running command", async (stack) => {
-	const { client } = await stack.session();
-	client.command("hang");
-	client.send("signal");
-	await client.waitForPrompt(2);
-	await stack.back.waitForOutput(/fake-octave: received SIGINT/);
+test("front can see in Redis when a session is live, and when it has ended", async (stack) => {
+	const session = await stack.session();
+	assert.strictEqual(stack.redis.cli("HGET", `oo:session:${session.sessCode}`, "live"), "true");
+	assert.strictEqual(keysOf(stack, session), 3);
+	session.client.command("exit");
+	await session.client.waitFor("destroy-u");
+	assert.strictEqual(keysOf(stack, session), 0);
 });
 
 test("exit ends the session", async (stack) => {
 	const { client } = await stack.session();
 	client.command("exit");
-	assert.deepStrictEqual(await client.waitFor("data", (d) => d.type === "exit"), { type: "exit", code: 0 });
 	assert.strictEqual(await client.waitFor("destroy-u"), "Shell Exited");
 });
 

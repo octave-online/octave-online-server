@@ -19,21 +19,44 @@
  */
 
 import * as assert from "assert";
+import { setTimeout as sleep } from "timers/promises";
 
 import { useStack } from "./support/stack";
 
-// Kills the back server and uses short timeouts, so it has its own file.
+const EXPIRE_TIMEOUT = 2000;
+
+// Kills servers and uses short timeouts, so it has its own file.
 const test = useStack({
-	expire: {
-		interval: 500,
-		timeout: 2000,
-		timeoutShort: 2000
+	redis: {
+		expire: {
+			// Whole seconds: Redis rejects anything else
+			interval: 500,
+			timeout: EXPIRE_TIMEOUT,
+			timeoutShort: EXPIRE_TIMEOUT
+		}
 	}
+});
+
+test("a session outlives its expiry time while both servers run", async (stack) => {
+	const { client } = await stack.guest();
+	client.command("x = 5;");
+	await client.waitForPrompt(2);
+	await sleep(2 * EXPIRE_TIMEOUT);
+	client.command("x");
+	await client.waitForOutput("stdout", "x = 5\n");
 });
 
 test("a session expires when the back server dies", async (stack) => {
 	const { client } = await stack.guest();
 	// SIGTERM would send "Server Maintenance" instead
-	await stack.mock.kill("SIGKILL");
+	await stack.back.kill("SIGKILL");
 	assert.strictEqual(await client.waitFor("destroy-u", undefined, 20000), "Octave Session Expired");
+	await stack.startBack();
+});
+
+test("the back server ends its sessions when the front server dies", async (stack) => {
+	const session = await stack.guest();
+	await stack.front.kill("SIGKILL");
+	assert.strictEqual(await stack.sessionEnded(session), "Octave Session Expired (downstream)");
+	await stack.startFront();
 });

@@ -18,8 +18,6 @@
  * <https://www.gnu.org/licenses/>.
  */
 
-import * as assert from "assert";
-
 import { connectV2 } from "./support/client";
 import { useStack } from "./support/stack";
 
@@ -28,6 +26,6 @@ const test = useStack();
 test("socket.io-client v2 connects and runs a command", async (stack) => {
 	const { client } = await stack.guest(connectV2);
 	client.command("x = 5");
-	assert.strictEqual(await client.waitForOutput("stdout"), "x = 5\n");
+	await client.waitForOutput("stdout", "x = 5\n");
 	await client.waitForPrompt(2);
 });

@@ -20,4 +20,5 @@
 
 import * as path from "path";
 
-export const ROOT = path.resolve(__dirname, "..", "..", "..", "..", "..", "..");
+// The top-level directory of the repository.  Compiled files are in test/<suite>/dist/support.
+export const ROOT = path.resolve(__dirname, "..", "..", "..", "..");

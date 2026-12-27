@@ -1,0 +1,66 @@
+name: Integration tests with real Octave
+
+# Runs the back integration tests with GNU Octave from the octave-oo image
+# instead of the fake one.  This also shows that the fake behaves like it.
+
+on:
+  push:
+    paths:
+    - 'back-filesystem/**'
+    - 'back-master/**'
+    - 'back-octave/**'
+    - 'containers/octave-*/**'
+    - 'shared/**'
+    - 'test/integration-back/**'
+    - 'test/support/**'
+    - 'config_defaults.hjson'
+    - '.github/workflows/integration-octave.yml'
+  workflow_dispatch:
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+    # The tag is computed in the same way as in octave-images.yml.
+    - name: Find the octave-oo image for this commit
+      id: image
+      run: |
+        commit() { git log -1 --format=%h --abbrev=7 -- "$@"; }
+        tag="$(commit containers/octave-deps)-$(commit containers/octave-stable)-$(commit containers/octave-pkg)-$(commit containers/octave-oo back-octave)"
+        image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/octave-oo:$tag"
+        if docker manifest inspect "$image" > /dev/null; then
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+        else
+          echo "::warning::$image is not published yet.  Run this workflow again after the \"Octave images\" workflow."
+        fi
+
+  integration-back:
+    needs: image
+    if: needs.image.outputs.image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: ${{ needs.image.outputs.image }}
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22.x
+    - name: Install Redis and git-daemon
+      run: dnf install -y git-daemon procps-ng redis
+    - name: Install
+      run: |
+        (cd shared && npm ci)
+        (cd back-filesystem && npm ci)
+        (cd back-master && npm ci --ignore-scripts)
+        (cd test/integration-back && npm ci)
+    - name: Test
+      run: |
+        (cd test/integration-back && npm test)
+      env:
+        CI: true
+        OO_TEST_OCTAVE_HOST: /usr/local/bin/octave-host
