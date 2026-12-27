@@ -16,7 +16,9 @@ Each test file starts its own Redis, Git server and back server on free ports.  
 
 	$ npm run build && node --test dist/integration-back/src/session.test.js
 
-The process and Redis helpers are shared with *test/integration-front*.
+The process, Redis and event-recording helpers are shared with *test/integration-front*.
+
+Before changing the tests or the harness, read `DESIGN.md`.
 
 ## TODO
 

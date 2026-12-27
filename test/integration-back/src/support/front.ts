@@ -57,13 +57,13 @@ interface OpenSession {
 	touchTimer: NodeJS.Timeout;
 }
 
-// The user fields that the back server reads, with the defaults for a signed-in user
+// The user fields that the back server reads.  As for guests in the test config, legalTime is longer than any wait.
 export function testUser(name: string): User {
 	return {
 		parametrized: name,
 		consoleText: name,
 		tier: "_default",
-		legalTime: 10000,
+		legalTime: 60000,
 		payloadLimit: 10000,
 		countdownExtraTime: 15000,
 		countdownRequestTime: 3000

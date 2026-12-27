@@ -102,7 +102,12 @@ export class Stack {
 				sessionLogs: { depth: 1 },
 				clockInterval: { min: 50, max: 100 }
 			},
-			session: { implementation: "unsafe", octaveHostPath: octaveHost },
+			session: {
+				implementation: "unsafe",
+				octaveHostPath: octaveHost,
+				// Longer than any wait, so that the time limit can't stand in for an interrupt
+				legalTime: { guest: 60000 }
+			},
 			sessionManager: { poolSize: 1, poolInterval: 100 },
 			git: { hostname: "127.0.0.1", gitDaemonPort: this.git.daemonPort, createRepoPort: this.git.createRepoPort },
 			gcp: { health_check_port: this.healthPort },
