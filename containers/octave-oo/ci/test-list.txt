@@ -1,10 +1,14 @@
 # Tests that must pass in CI, relative to the Octave source tree.  Globs are
-# allowed.  For .cc files, the tests embedded in the source are run.
+# allowed.  For .cc files, the tests embedded in the source are run.  A "ci:"
+# prefix names a file next to this one.
 #
 # "strict" means that a skipped test is also a failure.
 
 # Octave Online JSON link
 strict test/json-link/*.tst
+
+# The installed Octave in the image
+strict ci:java.tst
 
 # Files modified by the Octave Online patches
 strict libinterp/corefcn/input.cc

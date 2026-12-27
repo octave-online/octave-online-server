@@ -9,12 +9,14 @@ on:
     paths:
     - 'back-octave/**'
     - 'containers/octave-*/**'
+    - 'config_defaults.hjson'
     - '.github/workflows/octave-images.yml'
   # Branches of this repository are covered by "push"; this is for forks.
   pull_request:
     paths:
     - 'back-octave/**'
     - 'containers/octave-*/**'
+    - 'config_defaults.hjson'
     - '.github/workflows/octave-images.yml'
   workflow_dispatch:
     inputs:
@@ -99,10 +101,18 @@ jobs:
     - name: Build or pull octave-oo
       run: PUSH=false containers/octave-oo/ci/image.sh oo "$OO_IMAGE" "$OO_REVISION" "$PKG_IMAGE"
 
+    # The tests run Octave under the same memory limit as the back server.
+    - name: Read the server configuration
+      run: |
+        (cd shared && npm ci)
+        limit=$(node -p 'require("./shared/config").selinux.prlimit.addressSpace')
+        echo "OO_ADDRESS_SPACE=$limit" >> "$GITHUB_ENV"
+
     - name: Test octave-oo
       run: |
         mkdir -p ci-logs
         docker run --rm --init \
+          --env OO_ADDRESS_SPACE \
           --volume "$PWD/containers/octave-oo/ci:/ci:ro" \
           --volume "$PWD/ci-logs:/logs" \
           "$OO_IMAGE" /ci/run-tests.sh
