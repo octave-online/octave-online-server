@@ -2,6 +2,9 @@
 ## server puts on sessions.  run-octave uses the java.opts of the build tree,
 ## so these tests start the installed executable with a clean environment.
 ##
+## The site octaverc turns Java off.  A user can turn it on by clearing
+## OCTAVE_JAVA_DIR before the first Java call, as run_with_java does.
+##
 ## OO_OCTAVE is the installed executable, and OO_ADDRESS_SPACE is
 ## selinux.prlimit.addressSpace from the server configuration.
 
@@ -18,22 +21,37 @@
 %!  assert (status == 0, "exit status %d:\n%s", status, out);
 %!endfunction
 
+%!function out = run_with_java (code)
+%!  out = run_installed (['setenv ("OCTAVE_JAVA_DIR", ""); ' code]);
+%!endfunction
+
 ## The limit is really in effect.
 %!test
 %! out = run_installed ('puts (fileread ("/proc/self/limits"))');
 %! tok = regexp (out, 'Max address space\s+(\d+)', "tokens", "once");
 %! assert (tok{1}, getenv ("OO_ADDRESS_SPACE"));
 
+## Java is off by default.
 %!test
-%! out = run_installed ('x = javaObject ("java.util.ArrayList"); printf ("size=%d\n", x.size ())');
+%! out = run_installed ('try, javaObject ("java.util.ArrayList"); puts ("java=on"); catch, puts ("java=off"); end_try_catch');
+%! assert (! isempty (strfind (out, "java=off")), "%s", out);
+
+## Once turned on, Java starts and works.
+%!test
+%! out = run_with_java ('x = javaObject ("java.util.ArrayList"); printf ("size=%d\n", x.size ())');
 %! assert (! isempty (strfind (out, "size=0")), "%s", out);
 
 ## The JVM has the maximum heap size from java.opts, -Xmx32m.
 %!test
-%! out = run_installed ('r = javaMethod ("getRuntime", "java.lang.Runtime"); printf ("max=%d\n", r.maxMemory ())');
+%! out = run_with_java ('r = javaMethod ("getRuntime", "java.lang.Runtime"); printf ("max=%d\n", r.maxMemory ())');
 %! tok = regexp (out, 'max=(\d+)', "tokens", "once");
 %! assert (! isempty (tok), "%s", out);
 %! assert (str2double (tok{1}) <= 64 * 2^20, "%s", out);
+
+## Spreadsheets still work with the io package while the JVM is running.
+%!test
+%! out = run_with_java ('javaObject ("java.util.ArrayList"); pkg load io; f = [tempname() ".xlsx"]; xlswrite (f, magic (3)); printf ("same=%d\n", isequal (xlsread (f), magic (3)))');
+%! assert (! isempty (strfind (out, "same=1")), "%s", out);
 
 ## java.opts is in the directory that Octave reads it from.
 %!test
