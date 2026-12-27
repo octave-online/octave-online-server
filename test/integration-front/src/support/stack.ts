@@ -31,7 +31,7 @@ import { Proc } from "../../../support/processes";
 import { getFreePort, Redis } from "../../../support/redis";
 import { Client, connect } from "./client";
 import { Mongo } from "./mongo";
-import { TOKEN_SECRET } from "./users";
+import { cookieFrom, emailOf, signInLink, textFiles, TOKEN_SECRET } from "./users";
 
 // Settings that replace those in Stack.writeConfig and config_defaults.hjson
 export interface Config {
@@ -41,6 +41,13 @@ export interface Config {
 export interface Session {
 	client: Client;
 	sessCode: string;
+}
+
+export interface UserSession extends Session {
+	// Sent with later connections, this makes them the same user's.
+	cookie: string;
+	// The user's files when the session started, from name to text
+	files: Record<string, string>;
 }
 
 function merge(base: Config, changes: Config): Config {
@@ -187,6 +194,35 @@ export class Stack {
 
 	public async guest(factory = connect): Promise<Session> {
 		return this.ready(await this.open({}, "", factory));
+	}
+
+	// Signs in with the link from an email.  The first time, this creates the account.
+	public async signIn(name: string): Promise<string> {
+		const res = await fetch(await signInLink(this.url, emailOf(name)), { redirect: "manual" });
+		return cookieFrom(res);
+	}
+
+	// Opens a session for a signed-in user.  Pass initData to open something other than their own workspace.
+	public async user(name: string, initData: object = {}): Promise<UserSession> {
+		const cookie = await this.signIn(name);
+		const session = await this.ready(await this.open(initData, cookie));
+		return { ...session, cookie, files: textFiles(await session.client.waitFor("user")) };
+	}
+
+	// Waits until the back server has saved the files and ended the session.  Resolves with the reason.
+	public async sessionEnded({ sessCode }: Session): Promise<string> {
+		// The log of a session uses the name that it had in the pool.
+		const pooled = new RegExp(`Upgraded pool session \\S+ (\\w+) ${sessCode}`).exec(this.back.output);
+		if (!pooled) throw new Error(`No session ${sessCode} in the log of back-master`);
+		const ended = new RegExp(`octave-session:${pooled[1]}:info .*Session successfully destroyed: (.*)`);
+		await this.back.waitForOutput(ended);
+		return ended.exec(this.back.output)![1];
+	}
+
+	// Closes the page.  Coming back sooner than this resolves can show old files (octave-online/private#21).
+	public async leave(session: Session): Promise<void> {
+		session.client.close();
+		await this.sessionEnded(session);
 	}
 
 	public throwIfFailed(): void {

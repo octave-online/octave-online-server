@@ -38,3 +38,29 @@ export function signInLink(url: string, email: string): Promise<string> {
 		});
 	});
 }
+
+export function emailOf(name: string): string {
+	return `${name}@example.com`;
+}
+
+// The session cookie from a successful sign-in, which redirects to the main page
+export function cookieFrom(res: Response): string {
+	const cookie = res.headers.get("set-cookie");
+	if (res.headers.get("location") !== "/" || !cookie) {
+		throw new Error(`Could not sign in: ${res.status}, redirected to ${res.headers.get("location")}`);
+	}
+	return cookie.split(";")[0];
+}
+
+export function signInWithPassword(url: string, email: string, password: string): Promise<Response> {
+	return fetch(`${url}/auth/pwd`, { method: "POST", body: new URLSearchParams({ s: email, p: password }), redirect: "manual" });
+}
+
+// Decodes the file list in a "user" event
+export function textFiles(data: { files: Record<string, { content: string }> }): Record<string, string> {
+	const result: Record<string, string> = {};
+	Object.keys(data.files).forEach((filename) => {
+		result[filename] = Buffer.from(data.files[filename].content, "base64").toString("utf-8");
+	});
+	return result;
+}

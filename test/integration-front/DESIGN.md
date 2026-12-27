@@ -25,7 +25,7 @@ Not covered:
 
 | To change | Look in |
 |---|---|
-| Starting and stopping the servers, the test config, `guest()`, `useStack` | `src/support/stack.ts` |
+| Starting and stopping the servers, the test config, `guest()`, `user()`, `useStack` | `src/support/stack.ts` |
 | The two Socket.IO clients | `src/support/client.ts` |
 | Signing in | `src/support/users.ts` |
 | `npm start` | `src/start.ts` |
@@ -46,7 +46,7 @@ Each of these prevents a flaky or misleading test.
 **Isolation**
 
 - Each test file has its own servers, ports and temporary directory.  `node --test` runs files in parallel, so never hard-code a port or a path.
-- Tests in one file run in order and share a stack.  Start each with a new session and don't rely on an earlier test.
+- Tests in one file run in order and share a stack.  Start each with a new session, give each user a unique name, because accounts and files last as long as the stack, and don't rely on an earlier test.
 - Every server process gets `OO_CONFIG_PATH`.  Without it, a developer's `config.hjson` would leak into the tests.
 - Everything on disk is in `<os.tmpdir()>/oo-integration-front-XXXXXX/`, removed when the stack stops.
 
@@ -56,6 +56,7 @@ Each of these prevents a flaky or misleading test.
 - Every wait has its own timeout, shorter than `--test-timeout`, so that the failure names what was missing and the stack is still stopped.
 - `Client.waitFor` returns each event once.  It can return an event that arrived before the call, so pass a predicate (or use `waitForPrompt`) when an earlier event of the same name could match.
 - Octave prints in pieces: `x = 5` can arrive as `x = ` and `5`.  Use `waitForOutput`, or `output` after the next prompt, not a single `data` event.
+- Use `stack.leave()` before a user comes back.  Their files are pushed after the page closes, and a new session doesn't wait for that (octave-online/private#21).
 - To assert the order of events, compare their positions in `client.events`; the order of `waitFor` calls proves nothing.
 - A process that exits without being stopped or killed by the test fails pending and later waits, and the test running then or next.
 - After the last test, `useStack` opens one more session, so that a crash caused by that test's disconnect still fails the file.
@@ -74,6 +75,7 @@ Each of these prevents a flaky or misleading test.
 | Decision | Reason | Don't |
 |---|---|---|
 | The real back-master, not a mock of it | A mock was used at first, and had already drifted: it sent guests a file list, and different errors | Mock anything but Octave |
+| Accounts are made with the link from an email, which the test signs itself | It is what a real user does.  Only what an administrator would change is written to MongoDB directly. | Insert users into MongoDB |
 | Real Redis, MongoDB and Git | Pub/sub, Lua scripts, key expiry, queries and merges are part of what is tested | Swap in fakes |
 | Redis is queried with `valkey-cli` or `redis-cli` | No extra dependency | Add a Redis client package |
 | `mongod` runs through our own `Proc`, not `MongoMemoryServer` | One way to log, detect crashes and clean up | |
@@ -102,6 +104,6 @@ A new test should fail when the behaviour it covers is broken.  Break the produc
 | Break | Expected failure |
 |---|---|
 | In `shared/redis-queue.js`, emit each message as soon as it loads | Only "large output arrives whole, before the prompt" |
-| In `front/src/socket_connect.ts`, don't call `destroyD` on disconnect (rebuild `front`) | Only "disconnecting removes the session from Redis" |
+| In `front/src/socket_connect.ts`, don't call `destroyD` on disconnect (rebuild `front`) | "disconnecting removes the session from Redis", and tests that use `stack.leave()` |
 
 After changing the harness, also run the suite repeatedly, including while the CPU is busy, and check that a failed run leaves no server process behind.
