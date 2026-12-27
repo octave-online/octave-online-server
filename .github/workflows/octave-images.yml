@@ -24,9 +24,12 @@ on:
         options: [none, deps, stable, pkg, oo]
         default: none
 
+# Branches share image tags, so publishing runs take turns to avoid
+# overwriting each other's images.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.event_name == 'pull_request' && github.ref || 'octave-images-publish' }}
+  cancel-in-progress: false
+  queue: max
 
 jobs:
   images:
