@@ -1,0 +1,99 @@
+Design of the Back Server Integration Tests
+===========================================
+
+For agents and people changing these tests or the code they exercise.  `README.md` says how to run them; this file records what the code alone doesn't tell you.  When a change makes a statement here false, update it in the same commit.
+
+## Scope
+
+The system under test is **back-master**, including *back-filesystem* (which it runs in its own process) and the parts of *shared* that it uses.  It runs unmodified, as a child process, and is observed from outside: Redis messages, the Git repositories, its log and its exit status.
+
+	test  <-- Redis -->  back-master  <-- stdio -->  fake octave-host --> "octave-cli"
+	  |                      |
+	  |                      |  git://, http://
+	  |                      v
+	  \--- git show --->  git-daemon and create-repo-service
+
+Not covered:
+
+- GNU Octave itself and `back-octave/host.c`.  The fake copies their protocol, and no test compares the two, so a change to the protocol must be made in the fake by hand.
+- `session.implementation` values other than `unsafe`.  SELinux mode is a TODO.
+- Flavor mode.
+- The front server, which *test/integration-front* covers with *back-mock* in place of back-master.  No test runs the real front and back servers together.
+
+## Where things are
+
+| To change | Look in |
+|---|---|
+| Starting and stopping the servers, the test config, `session()`, `useStack` | `src/support/stack.ts` |
+| What the front server sends and receives, test users | `src/support/front.ts` |
+| Fake Octave commands | `src/support/fake-octave.ts` |
+| The private Git server and `git.show()` | `src/support/git.ts` |
+| Modules that back-master must not load | `src/support/preload.ts` |
+| Child processes, waiting on their logs, cleanup | `../integration-front/src/support/processes.ts` |
+| Events and `waitFor` | `../integration-front/src/support/recorder.ts` |
+| The private Redis | `../integration-front/src/support/redis.ts` |
+
+Each `src/*.test.ts` covers one area.  A new test goes in the file for its area and is declared with the function returned by `useStack()`, which prints the server logs on failure.
+
+## Invariants
+
+Each of these prevents a flaky or misleading test.
+
+**Isolation**
+
+- Each test file has its own Redis, Git server, back-master, ports and temporary directory.  `node --test` runs files in parallel, so never hard-code a port or a path.
+- Use `useStack()` once per file.  The test process loads `@oo/shared` to talk to Redis, and it reads its config only on first load.
+- Tests in one file share a stack.  Start each with a new session, and give each signed-in user a unique name, because repositories last as long as the stack.
+- A test that stops back-master, as `shutdown.test.ts` does, goes in its own file.
+- back-master gets a minimal environment, never `process.env`: it writes its whole environment to its log, which is printed when a test fails.
+
+**Waiting**
+
+- Wait for an event or a log line, not for a length of time.
+- `stack.back.waitForOutput` searches everything logged since startup, so a line from an earlier test satisfies it.  Use a pattern that only the current test can produce, or check something else.
+- `Client.waitFor` returns each event once.  It can return an event that arrived before the call, so pass a predicate (or use `waitForPrompt`) when an earlier event of the same name could match.
+- `stack.session()` consumes `files-ready`, `user` and the first `prompt`.  To inspect one of them, use `stack.front.open()` and wait yourself.
+- To prove that something was caused by a message, make sure back-master's own timers can't do it within the wait.  This is why `session.legalTime` is raised for guests and test users: at the default, the time limit interrupts a command before the wait ends.
+- Give waits a timeout shorter than the 60 s test timeout, so that the failure names what was missing.  `kill()` has none.
+
+**Fake Octave**
+
+- It must stay a child of the fake host and be named `octave-cli`.  back-master looks for that name among the host's descendants, to know which process to signal, and a session isn't ready until it finds one.
+- Its first message, a prompt, is how back-master knows that the host has started.
+- It logs to stderr, which appears in back-master's log.  Tests use this to see what reached Octave.
+
+## Decisions that look odd
+
+| Decision | Reason | Don't |
+|---|---|---|
+| The test process is the front server; there is no front-mock | Tests choose when to send and see every reply.  A separate process would need a second channel for that. | Add a front-mock process |
+| Real Redis and a real Git server | Pub/sub, Lua scripts, pushes and merges are part of what is tested | Swap in fakes |
+| Git uses protocol version 0 | It is what the old git in the `utils-gitd` container speaks.  With version 2, fetching an empty repository fails silently. | Remove it unless back-filesystem handles version 2 |
+| `git-daemon` is run directly, not as `git daemon` | Stopping the wrapper could leave the daemon running | Go through the wrapper |
+| `gc-stats` is stubbed and installed with `--ignore-scripts` | It does not compile on Node 22, and only logs | Require the native module |
+| The Google Cloud packages are blocked | The logger sends to Google Cloud whenever they are installed | Rely on them being absent |
+| Startup waits for the health check | It succeeds once a first Octave session has started | Wait for a log line that comes earlier |
+| `sessionManager.poolSize: 1` and short intervals | Sessions are claimed quickly, with few processes | |
+| Teardown may kill back-master before it has exited | A clean exit takes over 5 s.  `shutdown.test.ts` tests it, and the fake Octaves exit when their input closes. | Count on teardown to test shutdown |
+
+## Constraints on the code
+
+- CI runs these tests on Node 18, which back-master uses in production, and 22.  Node 18 has no `--test-timeout`, so `useStack` sets the timeout on each test.
+- The root `npm run lint` covers this folder with a parser from the TypeScript 3.7 era.  Don't use `import type`, `catch (e: unknown)` or labelled tuples.
+- `processes.ts`, `redis.ts` and `recorder.ts` are shared with *test/integration-front*.  Run both suites after changing them.
+- `tsc` does not delete old output.  After renaming or removing a test file, delete `dist/`, or the old test still runs.
+- `session.octaveHostPath` exists so that the fake can replace `octave-host`, and `OO_CONFIG_PATH` so that a developer's `config.hjson` stays out.
+
+## Checking that a test can fail
+
+A new test should fail when the behaviour it covers is broken.  Break the production code temporarily, run the suite, then restore it.  Known examples:
+
+| Break | Expected failure |
+|---|---|
+| In `session-impl.js`, don't commit when destroying a session | The saved-file and SIGTERM tests |
+| In `octave-session.js`, don't call `interrupt()` for an `interrupt` message | Only "a signal interrupts a running command" |
+| In `app.js`, don't call `sessionManager.terminate` in `doExit` | Only the SIGTERM test, by timing out |
+
+## Known gap in the harness
+
+A server that exits unexpectedly fails only the sessions that are open at that moment.  A crash caused by the last test's disconnect can go unnoticed.  *test/integration-front* guards against this with a final health check in `useStack`; this suite does not yet.

@@ -1,0 +1,16 @@
+{
+  "name": "@oo/integration-back",
+  "version": "0.0.0",
+  "description": "Integration tests for the back server, using a fake Octave, a private Redis and a private Git server",
+  "scripts": {
+    "build": "tsc",
+    "test": "tsc && node --test dist/integration-back/src/*.test.js"
+  },
+  "author": "Octave Online LLC",
+  "license": "AGPL-3.0",
+  "private": true,
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^4.1.3"
+  }
+}
