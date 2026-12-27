@@ -77,7 +77,7 @@ Although it is possible to use a third-party hosted Redis instance, this is not 
 
 ### Configuration File
 
-Read `config_defaults.hjson` to learn more about the array of settings available for Octave Online Server.  When ready, copy `config.sample.hjson` into `config.hjson`, and fill in the required details.  Your own `config.hjson` is ignored by source control.
+Read `config_defaults.hjson` to learn more about the array of settings available for Octave Online Server.  When ready, copy `config.sample.hjson` into `config.hjson`, and fill in the required details.  Your own `config.hjson` is ignored by source control.  To read a different file instead of `config.hjson`, set the `OO_CONFIG_PATH` environment variable to its path.
 
 ### Installing Depencencies and Building
 
