@@ -55,7 +55,10 @@ for i = 1:numel (lines)
   pattern = words{end};
 
   root = src_dir;
-  if (regexp (pattern, '\.cc$', "once"))
+  if (strncmp (pattern, "ci:", 3))
+    root = fileparts (list_file);
+    pattern = pattern(4:end);
+  elseif (regexp (pattern, '\.cc$', "once"))
     root = build_dir;
     pattern = [pattern "-tst"];
   endif

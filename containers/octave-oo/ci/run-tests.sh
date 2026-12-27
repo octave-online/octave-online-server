@@ -15,6 +15,7 @@ mkdir -p "$log_dir"
 export LANG=C.UTF-8
 export OCTAVE_JSON_TEST_PYTHON=${OCTAVE_JSON_TEST_PYTHON:-python3}
 export OCTAVE_JSON_TEST_EXECUTABLE=$build_dir/run-octave
+export OO_OCTAVE=${OO_OCTAVE:-/usr/local/bin/octave}
 
 cd "$build_dir"
 
