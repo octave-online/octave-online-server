@@ -112,29 +112,13 @@ A third volume, `oosquickstart_logs`, is used to save session logs (input/output
 
 ## Published GNU Octave Images
 
-GitHub Actions (*.github/workflows/octave-images.yml*) builds the four `octave-*` images described below for `linux/amd64` and publishes them to the GitHub Container Registry:
+GitHub Actions (*.github/workflows/octave-images.yml*) builds the four `octave-*` images described below for `linux/amd64` and publishes them to the GitHub Container Registry; see [Packages](https://github.com/orgs/octave-online/packages?tab=packages&q=octave-).
 
-- `ghcr.io/octave-online/octave-deps`
-- `ghcr.io/octave-online/octave-stable`
-- `ghcr.io/octave-online/octave-pkg`
-- `ghcr.io/octave-online/octave-oo`
-
-A tag lists, for the image and each image below it, the last commit that changed its inputs: `octave-oo:aaaaaaa-bbbbbbb-ccccccc-ddddddd` is built on `octave-pkg:aaaaaaa-bbbbbbb-ccccccc`.  An image is only built when its tag does not exist yet.
-
-There is deliberately no `latest` tag.  Pick a tag that works for you and stay on it.  Images are published from every branch, so only rely on tags made of commits that are on `master`.
+An image tag lists, for the image and each image below it, the last commit that changed its inputs. Commits from unmerged branches are included. The workflow may also be run manually; tags of rebuilt images contain `.r<run id>`. To ensure stability, there is deliberately no `latest` tag.
 
 `octave-oo` is published only if it passes the tests in *containers/octave-oo/ci/test-list.txt*.
 
-To build a back server on a published image:
-
-```bash
-$ docker build \
-	--build-arg=FULL_BASE_IMAGE=ghcr.io/octave-online/octave-oo:<tag> \
-	--file=containers/oo-back/Dockerfile \
-	.
-```
-
-To pick up newer upstream packages without a code change, run the workflow manually and choose which image to rebuild.  Tags of rebuilt images contain `.r<run id>`.
+When building the `oo-back` container, you may be able to set `--build-arg=FULL_BASE_IMAGE=ghcr.io/octave-online/octave-oo:<tag>` in order to avoid building all of the GNU Octave images, which take the most time.
 
 ## About the GNU Octave Containers
 
