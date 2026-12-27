@@ -13,7 +13,7 @@ Requires Node 22, `git` with `git-daemon`, and `valkey-server` and `valkey-cli`,
 
 Rebuild *front* after changing it.  `--ignore-scripts` skips a native module that does not compile on Node 22 and that the tests replace.
 
-The first run downloads MongoDB.  To use an installed one, set `MONGOMS_SYSTEM_BINARY` to the path of `mongod`.
+The first run downloads the official MongoDB server, which most Linux distributions don't package; `DESIGN.md` has the details.  To use an installed one, set `MONGOMS_SYSTEM_BINARY` to the path of `mongod`.
 
 Your `config.hjson` is not read.  Each test file starts its own servers on free ports.  When a test fails, their logs are printed.  To run one file:
 

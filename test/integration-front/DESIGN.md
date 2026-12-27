@@ -86,6 +86,8 @@ Each of these prevents a flaky or misleading test.
 | Accounts are made with the link from an email, which the test signs itself | It is what a real user does.  Only what an administrator would change is written to MongoDB directly. | Insert users into MongoDB |
 | Real Redis, MongoDB and Git | Pub/sub, Lua scripts, key expiry, queries and merges are part of what is tested | Swap in fakes |
 | Redis is queried with `valkey-cli` or `redis-cli` | No extra dependency | Add a Redis client package |
+| MongoDB is downloaded by an npm package, while Redis and Git must be installed | Debian, Ubuntu and AlmaLinux package Redis or Valkey, and Git, but not MongoDB.  `mongodb-memory-server-core` is a community package, not MongoDB's, but we use it only to download the official `mongod`.  It also gives everyone the same version. | Require an installed `mongod`, which means adding MongoDB's package repository on every machine |
+| MongoDB itself, not a compatible server | DocumentDB and FerretDB are separate implementations on PostgreSQL, not forks as Valkey is, so a test could pass where MongoDB fails.  Ubuntu's DocumentDB package also lacks the gateway that clients connect to (December 2026). | Swap one in, unless production does |
 | `mongod` runs through our own `Proc`, not `MongoMemoryServer` | One way to log, detect crashes and clean up | |
 | Startup waits for `i18next initialized`, not only `/ping` | `/` can return 500 before translations load | Drop the log wait |
 | Redis startup waits for its log, not only `PING` | Another stack's Redis may have taken the port and would answer | Replace with a `PING` loop |
