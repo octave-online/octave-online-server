@@ -1,0 +1,46 @@
+# Tests that must pass in CI, relative to the Octave source tree.  Globs are
+# allowed.  For .cc files, the tests embedded in the source are run.
+#
+# "strict" means that a skipped test is also a failure.
+
+# Octave Online JSON link
+strict test/json-link/*.tst
+
+# Files modified by the Octave Online patches
+strict libinterp/corefcn/input.cc
+strict libinterp/corefcn/syscalls.cc
+strict scripts/help/__unimplemented__.m
+libinterp/corefcn/error.cc
+libinterp/corefcn/event-manager.cc
+libinterp/corefcn/sysdep.cc
+libinterp/corefcn/utils.cc
+scripts/plot/util/__gnuplot_drawnow__.m
+
+# Functions that go through the patched code
+scripts/gui/inputdlg.m
+scripts/gui/listdlg.m
+scripts/gui/questdlg.m
+scripts/miscellaneous/edit.m
+scripts/miscellaneous/menu.m
+scripts/web/webread.m
+scripts/web/webwrite.m
+
+# Smoke tests of the core language
+test/args.tst
+test/command.tst
+test/error.tst
+test/eval-catch.tst
+test/for.tst
+test/func.tst
+test/global.tst
+test/if.tst
+test/index.tst
+test/logical-index.tst
+test/parser.tst
+test/struct.tst
+test/switch.tst
+test/try.tst
+test/unwind.tst
+test/while.tst
+test/classes/classes.tst
+test/nest/nest.tst

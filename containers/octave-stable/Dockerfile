@@ -45,7 +45,8 @@ FROM $FULL_BASE_IMAGE
 # RUN hg clone --insecure -r 78c13a2594f3 http://hg.octave.org/octave
 
 ### 9.3 ###
-RUN hg clone --insecure -r 5854a65df8f5 http://hg.octave.org/octave
+# hg.octave.org fails partway through sending the history, so use Savannah.
+RUN hg clone -r 5854a65df8f5 https://hg.savannah.gnu.org/hgweb/octave
 
 RUN cd octave && \
 	./bootstrap && \

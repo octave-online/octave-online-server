@@ -110,6 +110,16 @@ $ docker volume create --driver local \
 
 A third volume, `oosquickstart_logs`, is used to save session logs (input/output on a per-session basis).  If you don't wish to save that information, you can mount a tmpfs as `oosquickstart_logs`.  If you do wish to save that information, you can create devices as shown above for `oosquickstart_mongodb` and `oosquickstart_git`.
 
+## Published GNU Octave Images
+
+GitHub Actions (*.github/workflows/octave-images.yml*) builds the four `octave-*` images described below for `linux/amd64` and publishes them to the GitHub Container Registry; see [Packages](https://github.com/orgs/octave-online/packages?tab=packages&q=octave-).
+
+An image tag lists, for the image and each image below it, the last commit that changed its inputs. Commits from unmerged branches are included. The workflow may also be run manually; tags of rebuilt images contain `.r<run id>`. To ensure stability, there is deliberately no `latest` tag.
+
+`octave-oo` is published only if it passes the tests in *containers/octave-oo/ci/test-list.txt*.
+
+When building the `oo-back` container, you may be able to set `--build-arg=FULL_BASE_IMAGE=ghcr.io/octave-online/octave-oo:<tag>` in order to avoid building all of the GNU Octave images, which take the most time.
+
 ## About the GNU Octave Containers
 
 There are four containers that are intended to be built in sequence, each one depending on the previous one.  The order is:

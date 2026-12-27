@@ -1,0 +1,136 @@
+name: Octave images
+
+# Builds the octave-deps -> octave-stable -> octave-pkg -> octave-oo chain,
+# tests octave-oo, and pushes the images to GHCR.  See containers/README.md.
+
+on:
+  push:
+    branches: ['**']
+    paths:
+    - 'back-octave/**'
+    - 'containers/octave-*/**'
+    - '.github/workflows/octave-images.yml'
+  # Branches of this repository are covered by "push"; this is for forks.
+  pull_request:
+    paths:
+    - 'back-octave/**'
+    - 'containers/octave-*/**'
+    - '.github/workflows/octave-images.yml'
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: Rebuild this image and the ones built on top of it
+        type: choice
+        options: [none, deps, stable, pkg, oo]
+        default: none
+
+# Branches share image tags, so publishing runs take turns to avoid
+# overwriting each other's images.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && github.ref || 'octave-images-publish' }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  images:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    permissions:
+      contents: read
+      packages: write
+    env:
+      # Fork pull requests get a read-only token.
+      PUSH: ${{ github.event_name != 'pull_request' }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    - name: Free disk space
+      run: |
+        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+        docker image prune --all --force
+        df -h /
+
+    - name: Compute image names
+      env:
+        REBUILD: ${{ inputs.rebuild || 'none' }}
+      run: |
+        registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+        tag=""
+        forced=false
+        # Appends to the tag the last commit that changed the image's inputs.
+        add_image() {
+          local name=$1
+          shift
+          local part
+          part=$(git log -1 --format=%h --abbrev=7 -- "$@")
+          if [[ $REBUILD == "$name" ]]; then forced=true; fi
+          if [[ $forced == true ]]; then
+            part="$(git rev-parse --short=7 HEAD).r$GITHUB_RUN_ID"
+          fi
+          tag="${tag:+$tag-}$part"
+          echo "${name^^}_IMAGE=$registry/octave-$name:$tag" >> "$GITHUB_ENV"
+          echo "${name^^}_REVISION=$(git log -1 --format=%H -- "$@")" >> "$GITHUB_ENV"
+        }
+        add_image deps containers/octave-deps
+        add_image stable containers/octave-stable
+        add_image pkg containers/octave-pkg
+        add_image oo containers/octave-oo back-octave
+
+    - name: Log in to GHCR
+      uses: docker/login-action@v3
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Build or pull octave-deps
+      run: containers/octave-oo/ci/image.sh deps "$DEPS_IMAGE" "$DEPS_REVISION"
+
+    - name: Build or pull octave-stable
+      run: containers/octave-oo/ci/image.sh stable "$STABLE_IMAGE" "$STABLE_REVISION" "$DEPS_IMAGE"
+
+    - name: Build or pull octave-pkg
+      run: containers/octave-oo/ci/image.sh pkg "$PKG_IMAGE" "$PKG_REVISION" "$STABLE_IMAGE"
+
+    # octave-oo is pushed only after the tests pass.
+    - name: Build or pull octave-oo
+      run: PUSH=false containers/octave-oo/ci/image.sh oo "$OO_IMAGE" "$OO_REVISION" "$PKG_IMAGE"
+
+    - name: Test octave-oo
+      run: |
+        mkdir -p ci-logs
+        docker run --rm --init \
+          --volume "$PWD/containers/octave-oo/ci:/ci:ro" \
+          --volume "$PWD/ci-logs:/logs" \
+          "$OO_IMAGE" /ci/run-tests.sh
+
+    - name: Push octave-oo
+      if: env.PUSH == 'true'
+      run: |
+        if ! docker manifest inspect "$OO_IMAGE" > /dev/null 2>&1; then
+          docker push "$OO_IMAGE" || { sleep 30; docker push "$OO_IMAGE"; }
+        fi
+        {
+          echo "### Images"
+          for image in "$DEPS_IMAGE" "$STABLE_IMAGE" "$PKG_IMAGE" "$OO_IMAGE"; do
+            echo "- \`$image\`"
+          done
+        } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Test summary
+      if: always()
+      run: |
+        if [[ -f ci-logs/summary.md ]]; then
+          cat ci-logs/summary.md >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+    - name: Upload test logs
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: octave-test-logs
+        path: ci-logs/
+        if-no-files-found: ignore
