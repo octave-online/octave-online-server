@@ -21,8 +21,6 @@
 import * as fs from "fs";
 import * as path from "path";
 
-export const ROOT = path.resolve(__dirname, "..", "..", "..", "..");
-
 export interface Expire {
 	interval: number;
 	timeout: number;

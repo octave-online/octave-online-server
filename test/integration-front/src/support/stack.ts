@@ -25,7 +25,8 @@ import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "timers/promises";
 
 import { Client, connect } from "./client";
-import { Expire, ROOT, writeConfig } from "./config";
+import { Expire, writeConfig } from "./config";
+import { ROOT } from "./paths";
 import { Proc } from "./processes";
 import { getFreePort, Redis } from "./redis";
 
