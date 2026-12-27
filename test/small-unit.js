@@ -72,3 +72,9 @@ test("json byte stream", (t) => {
 		// t.true(closed);
 	}
 });
+
+// Skipped when the GCP packages are installed, so that it never contacts Google Cloud.
+(shared.gcp ? test.skip : test)("logger and metrics without GCP", (t) => {
+	t.notThrows(() => shared.logger("test").info("hello"));
+	t.notThrows(() => shared.metrics.gauge("test", 1));
+});
