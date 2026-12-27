@@ -60,6 +60,7 @@ Each of these prevents a flaky or misleading test.
 - To assert the order of events, compare their positions in `client.events`; the order of `waitFor` calls proves nothing.
 - A process that exits without being stopped or killed by the test fails pending and later waits, and the test running then or next.
 - After the last test, `useStack` opens one more session, so that a crash caused by that test's disconnect still fails the file.
+- Only one mechanism should be able to pass a test.  For example, the back server also ends a session that is idle, so a test about expiry must check the reason, which `stack.sessionEnded()` returns.
 - The time and output limits are set far out of the way.  A test about a limit sets it for its whole file.
 
 **Protocol**
@@ -81,8 +82,8 @@ Each of these prevents a flaky or misleading test.
 | `mongod` runs through our own `Proc`, not `MongoMemoryServer` | One way to log, detect crashes and clean up | |
 | Startup waits for `i18next initialized`, not only `/ping` | `/` can return 500 before translations load | Drop the log wait |
 | Redis startup waits for its log, not only `PING` | Another stack's Redis may have taken the port and would answer | Replace with a `PING` loop |
-| `expiry.test.ts` is a separate file | It kills a server and uses 2 s expiry, which would make other tests flaky | Merge it, or shorten timeouts elsewhere |
-| It kills back-master with `SIGKILL` | On `SIGTERM` it says goodbye ("Server Maintenance"), so nothing expires | Use `stop()` |
+| `expiry`, `idle`, `limits` and `restart` are separate files | They kill servers or use short times, which would make other tests flaky | Merge them, or shorten times elsewhere |
+| `expiry.test.ts` kills back-master with `SIGKILL` | On `SIGTERM` it says goodbye ("Server Maintenance"), so nothing expires | Use `stop()` |
 | The disconnect test allows 5 s | Well under `redis.expire.timeout` (16 s), so expiry can't pass it | Raise the deadline near 16 s |
 | socket.io-client v2 as well as v4 | The web client uses v2 | Remove v2 while the web client needs it |
 | `front.static_path: client/app` | Has the `privacy.txt` that front needs, without building the client | Point at `client/dist` |

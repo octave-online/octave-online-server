@@ -94,6 +94,11 @@ export class Client {
 		return event.data;
 	}
 
+	// Makes later waits ignore the events of this name that have already arrived.
+	public skip(name: string): void {
+		this.events.filter((e) => e.name === name).forEach((e) => this.consumed.add(e));
+	}
+
 	// Everything Octave has printed.  It can arrive in any number of pieces.
 	public output(type: OutputType): string {
 		return this.events
