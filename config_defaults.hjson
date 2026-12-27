@@ -288,6 +288,9 @@ session: {
 	# Choices: "selinux", "docker", and "unsafe".
 	# Refer to the README file for more details.
 	implementation: unsafe
+
+	# The program that runs GNU Octave, built from back-octave/host.c. Tests replace it with a fake.
+	octaveHostPath: /usr/local/bin/octave-host
 }
 
 # Session pool settings

@@ -161,7 +161,7 @@ class HostProcessHandler extends ProcessHandler {
 			(_next) => {
 				if (config.session.implementation === "unsafe") {
 					// Spawn un-sandboxed process
-					super._doCreate(_next, child_process.spawn, "env", [].concat(envVars.slice(1)).concat(["/usr/local/bin/octave-host", config.session.jsonMaxMessageLength]), {
+					super._doCreate(_next, child_process.spawn, "env", [].concat(envVars.slice(1)).concat([config.session.octaveHostPath, config.session.jsonMaxMessageLength]), {
 						cwd: dataDir
 					});
 				} else {
@@ -188,7 +188,7 @@ class HostProcessHandler extends ProcessHandler {
 						])
 						.concat(envVars)
 						.concat([
-							"/usr/local/bin/octave-host", config.session.jsonMaxMessageLength
+							config.session.octaveHostPath, config.session.jsonMaxMessageLength
 						]),
 					{
 						cwd: "/tmp"

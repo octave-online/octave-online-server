@@ -18,7 +18,8 @@ Not covered: login, buckets, sharing, shared editing (`ot.*`, `ws.*`), uploads, 
 |---|---|
 | Starting and stopping the servers, `guest()`, `useStack` | `src/support/stack.ts` |
 | Child processes, waiting on their logs, cleanup | `src/support/processes.ts` |
-| Events, `waitFor`, the two Socket.IO clients | `src/support/client.ts` |
+| Events and `waitFor` | `src/support/recorder.ts` |
+| The two Socket.IO clients | `src/support/client.ts` |
 | The private Redis and `redis.cli()` | `src/support/redis.ts` |
 | The config each stack gets | `src/support/config.ts` |
 | Fake command behaviour (`exit`, `pause(n)`, `bigoutput`, ...) | `back-mock/src/handlers.ts` |
@@ -67,6 +68,7 @@ Each of these prevents a flaky or misleading test.
 
 ## Constraints on the code
 
+- `test/integration-back` compiles `processes.ts`, `redis.ts` and `recorder.ts` into its own build.  Keep them free of npm dependencies, and run its tests after changing them.
 - The root `npm run lint` covers this folder (but not `front/` or `back-mock/`), with a parser from the TypeScript 3.7 era.  Don't use `import type`, `catch (e: unknown)` or labelled tuples.
 - The tests run the compiled `front/dist` and `back-mock/dist`, and `shared` directly.  After editing `front` or `back-mock` sources, rebuild them, or you are testing old code.
 - `OO_CONFIG_PATH` is read in `shared/config.js`.  It exists for these tests but is a supported setting (root `README.md`).
