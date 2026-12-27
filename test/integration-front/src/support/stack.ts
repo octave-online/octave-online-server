@@ -26,9 +26,9 @@ import { setTimeout as sleep } from "timers/promises";
 
 import { Client, connect } from "./client";
 import { Expire, writeConfig } from "./config";
-import { ROOT } from "./paths";
-import { Proc } from "./processes";
-import { getFreePort, Redis } from "./redis";
+import { ROOT } from "../../../support/paths";
+import { Proc } from "../../../support/processes";
+import { getFreePort, Redis } from "../../../support/redis";
 
 export interface StackOptions {
 	expire?: Expire;

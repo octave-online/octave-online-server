@@ -16,7 +16,7 @@ Each test file starts its own Redis, Git server and back server on free ports.  
 
 	$ npm run build && node --test dist/integration-back/src/session.test.js
 
-The process, Redis and event-recording helpers are shared with *test/integration-front*.
+The fake Octave and the process, Redis, Git and event-recording helpers are in *test/support*, which is shared with *test/integration-front*.
 
 Before changing the tests or the harness, read `DESIGN.md`.
 

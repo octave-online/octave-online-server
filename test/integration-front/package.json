@@ -4,7 +4,7 @@
   "description": "Integration tests for the front server, using back-mock and a private Redis",
   "scripts": {
     "build": "tsc",
-    "test": "tsc && node --test --test-timeout=120000 dist/*.test.js"
+    "test": "tsc && node --test --test-timeout=120000 dist/integration-front/src/*.test.js"
   },
   "author": "Octave Online LLC",
   "license": "AGPL-3.0",

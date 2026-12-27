@@ -14,6 +14,6 @@ Rebuild *front* and *back-mock* after changing them.  Your `config.hjson` is not
 
 Each test file starts its own Redis, *back-mock* and *front* on free ports.  When a test fails, the logs of these processes are printed.  To run one file:
 
-	$ npm run build && node --test dist/session.test.js
+	$ npm run build && node --test dist/integration-front/src/session.test.js
 
 Before changing the tests or the harness, read `DESIGN.md`.

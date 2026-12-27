@@ -24,8 +24,8 @@ import { execFileSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 
-import { Proc } from "../../../integration-front/src/support/processes";
-import { getFreePort } from "../../../integration-front/src/support/redis";
+import { Proc } from "./processes";
+import { getFreePort } from "./redis";
 import { ROOT } from "./paths";
 
 export class GitServer {

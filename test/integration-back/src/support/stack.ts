@@ -18,7 +18,7 @@
  * <https://www.gnu.org/licenses/>.
  */
 
-import "./preload";
+import "../../../support/preload";
 
 import * as fs from "fs";
 import * as os from "os";
@@ -26,11 +26,13 @@ import * as path from "path";
 import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "timers/promises";
 
-import { Proc } from "../../../integration-front/src/support/processes";
-import { getFreePort, Redis } from "../../../integration-front/src/support/redis";
+import { Proc } from "../../../support/processes";
+import { getFreePort, Redis } from "../../../support/redis";
 import { Front, Session, User } from "./front";
-import { GitServer } from "./git";
-import { ROOT } from "./paths";
+import { GitServer } from "../../../support/git";
+import { ROOT } from "../../../support/paths";
+
+const SUPPORT = path.join(__dirname, "..", "..", "..", "support");
 
 // A private Redis, Git server and back server, with a fake Octave and a test client as the front server
 export class Stack {
@@ -82,14 +84,14 @@ export class Stack {
 			DEBUG: "oo:*",
 			DEBUG_COLORS: "no"
 		};
-		const preload = path.join(__dirname, "preload.js");
+		const preload = path.join(SUPPORT, "preload.js");
 		this.back = new Proc("back-master", process.execPath, ["--require", preload, path.join(ROOT, "back-master", "app.js")], env, onExit);
 		await this.waitUntilHealthy();
 	}
 
 	private writeConfig(): string {
 		const octaveHost = path.join(this.dir, "octave-host");
-		const fakeHost = path.join(__dirname, "fake-octave-host.js");
+		const fakeHost = path.join(SUPPORT, "fake-octave-host.js");
 		fs.writeFileSync(octaveHost, `#!/bin/sh\nexec "${process.execPath}" "${fakeHost}" "$@"\n`, { mode: 0o755 });
 
 		const configPath = path.join(this.dir, "config.json");

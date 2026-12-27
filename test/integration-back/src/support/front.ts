@@ -24,8 +24,8 @@ import { randomBytes } from "crypto";
 import { EventEmitter, once } from "events";
 import * as path from "path";
 
-import { Client } from "../../../integration-front/src/support/recorder";
-import { ROOT } from "./paths";
+import { Client } from "../../../support/recorder";
+import { ROOT } from "../../../support/paths";
 
 export interface User {
 	parametrized: string;

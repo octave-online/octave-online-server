@@ -21,9 +21,9 @@
 import { io } from "socket.io-client";
 import ioV2 = require("socket.io-client-v2");
 
-import { Client } from "./recorder";
+import { Client } from "../../../support/recorder";
 
-export * from "./recorder";
+export * from "../../../support/recorder";
 
 export function connect(url: string): Client {
 	const socket = io(url, { forceNew: true, reconnection: false });

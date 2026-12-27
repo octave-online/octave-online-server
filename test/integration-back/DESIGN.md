@@ -26,12 +26,12 @@ Not covered:
 |---|---|
 | Starting and stopping the servers, the test config, `session()`, `useStack` | `src/support/stack.ts` |
 | What the front server sends and receives, test users | `src/support/front.ts` |
-| Fake Octave commands | `src/support/fake-octave.ts` |
-| The private Git server and `git.show()` | `src/support/git.ts` |
-| Modules that back-master must not load | `src/support/preload.ts` |
-| Child processes, waiting on their logs, cleanup | `../integration-front/src/support/processes.ts` |
-| Events and `waitFor` | `../integration-front/src/support/recorder.ts` |
-| The private Redis | `../integration-front/src/support/redis.ts` |
+| Fake Octave commands | `../support/fake-octave.ts` |
+| The private Git server and `git.show()` | `../support/git.ts` |
+| Modules that back-master must not load | `../support/preload.ts` |
+| Child processes, waiting on their logs, cleanup | `../support/processes.ts` |
+| Events and `waitFor` | `../support/recorder.ts` |
+| The private Redis | `../support/redis.ts` |
 
 Each `src/*.test.ts` covers one area.  A new test goes in the file for its area and is declared with the function returned by `useStack()`, which prints the server logs on failure.
 
@@ -80,7 +80,7 @@ Each of these prevents a flaky or misleading test.
 
 - CI runs these tests on Node 18, which back-master uses in production, and 22.  Node 18 has no `--test-timeout`, so `useStack` sets the timeout on each test.
 - The root `npm run lint` covers this folder with a parser from the TypeScript 3.7 era.  Don't use `import type`, `catch (e: unknown)` or labelled tuples.
-- `processes.ts`, `redis.ts` and `recorder.ts` are shared with *test/integration-front*.  Run both suites after changing them.
+- `../support` is shared with *test/integration-front*.  Run both suites after changing it.
 - `tsc` does not delete old output.  After renaming or removing a test file, delete `dist/`, or the old test still runs.
 - `session.octaveHostPath` exists so that the fake can replace `octave-host`, and `OO_CONFIG_PATH` so that a developer's `config.hjson` stays out.
 
