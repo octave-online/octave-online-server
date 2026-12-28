@@ -20,6 +20,7 @@ Not covered:
 - GNU Octave itself, beyond the statements that the fake understands.
 - `session.implementation` values other than `unsafe`.  SELinux mode is a TODO.
 - Flavor mode.
+- The `options` of a `request-url` message (time limit, headers, password), because the Octave that CI runs drops them.  `../url-request-unit.js` tests how the request is built; nothing runs the time limit.
 - The front server.  *test/integration-front* covers it and its Socket.IO protocol, with the real back-master behind it.  Test new behaviour in both when both protocols carry it: a bug can hide when front and back make the same wrong assumption.
 
 ## Where things are
@@ -71,6 +72,7 @@ Each of these prevents a flaky or misleading test.
 - To add a statement, record what real Octave sends for it, and make the fake send the same messages in the same order.
 - Pasted lines may get prompts between them, because Octave asks for input whenever it has run what has arrived so far.  To wait for a particular prompt, use its line number.  To run several statements as one command, save a script and run it.
 - Run a new or changed test with real Octave too.  In the CI image it loads many packages: starting can take over 2 s, and `ans` is set in a new workspace.
+- back-master logs commands.  To check that it doesn't log a secret, keep the secret whole out of the command, as `urls.test.ts` does.
 
 **Fake Octave**
 

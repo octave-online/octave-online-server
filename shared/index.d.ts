@@ -543,6 +543,7 @@ export const config: {
         timewarnMessage: string;
         timewarnTime: number;
         urlreadMaxBytes: number;
+        urlreadMaxTimeout: number;
         urlreadPatterns: string[];
     };
     sessionManager: {

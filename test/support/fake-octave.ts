@@ -28,6 +28,7 @@
 //   error("message")       pause(0.5)       while true; end       clc       plot(1:3)       exit
 //   dlmwrite("file", 5)       printf("%s", fileread("file"))
 //   disp(urlread("url"))       disp(urlread("url", "get", {"name", "value"}))
+//   disp(urlread(["ur" "l"]))  disp(webwrite("url", "name", "value", weboptions("RequestMethod", "put")))
 //   for i = 1:3 ... end, on separate lines       name, which runs name.m       % comments
 
 import * as fs from "fs";
@@ -104,11 +105,11 @@ function readFile(filename: string): string {
 }
 
 // back-master makes the request, because Octave has no network access.
-async function readUrl(url: string, action: string, param: string[]): Promise<string> {
+async function requestUrl(caller: string, url: string, action: string, param: string[]): Promise<string> {
 	send("request-url", { action, param, url });
 	const [success, result] = await new Promise<[boolean, string]>((resolve) => onUrlAnswer = resolve);
 	onUrlAnswer = null;
-	if (!success) throw new OctaveError(`urlread: ${result}`);
+	if (!success) throw new OctaveError(`${caller}: ${result}`);
 	return Buffer.from(result, "base64").toString("utf-8");
 }
 
@@ -155,7 +156,11 @@ async function run(line: string): Promise<void> {
 	} else if (/^plot\(.*\)$/.test(statement)) {
 		send("show-static-plot", { command_number: lineNumber, content: "<svg>plot</svg>" });
 	} else if ((m = /^disp\(urlread\("([^"]*)"(?:, "(get)", \{(.*)\})?\)\)$/.exec(statement))) {
-		send("out", await readUrl(m[1], m[2] || "", JSON.parse(`[${m[3] || ""}]`)) + "\n");
+		send("out", await requestUrl("urlread", m[1], m[2] || "", JSON.parse(`[${m[3] || ""}]`)) + "\n");
+	} else if ((m = /^disp\(urlread\(\["([^"]*)" "([^"]*)"\]\)\)$/.exec(statement))) {
+		send("out", await requestUrl("urlread", m[1] + m[2], "", []) + "\n");
+	} else if ((m = /^disp\(webwrite\("([^"]*)", "([^"]*)", "([^"]*)", weboptions\("RequestMethod", "(\w+)"\)\)\)$/.exec(statement))) {
+		send("out", await requestUrl("__restful_service__", m[1], m[4], [m[2], m[3]]) + "\n");
 	} else if (variables.has(statement)) {
 		display(statement);
 	} else if (/^\w+$/.test(statement) && fs.existsSync(statement + ".m")) {

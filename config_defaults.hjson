@@ -283,6 +283,8 @@ session: {
 	]
 	# urlreadMaxBytes is the maximum file size of URLs read from urlread/urlwrite. These bytes have to be piped between Node and Octave, similar to plot images but in the other direction.
 	urlreadMaxBytes: 5000000
+	# urlreadMaxTimeout is the maximum time in milliseconds for a whole request, when Octave asks for a time limit (e.g., via weboptions). Longer limits, or none, are reduced to this.
+	urlreadMaxTimeout: 30000
 
 	# OCTAVE SESSION HOST IMPLEMENTATION
 	# Choices: "selinux", "docker", and "unsafe".
