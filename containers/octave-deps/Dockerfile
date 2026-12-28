@@ -43,6 +43,7 @@ RUN yum install -y \
 	arpack-devel \
 	bzip2-devel \
 	eigen3-devel \
+	fast_float-devel \
 	fftw-devel \
 	fltk-devel \
 	gl2ps-devel \
