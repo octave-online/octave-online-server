@@ -44,7 +44,7 @@ Each of these prevents a flaky or misleading test.
 
 **Isolation**
 
-- Each test file has its own Redis, Git server, back-master, ports and temporary directory.  `node --test` runs files in parallel, so never hard-code a port or a path.
+- Each test file has its own Redis, Git server, back-master, ports and temporary directory.  `node --test` runs files in parallel, so never hard-code a port or a path.  Get a server's port from `getFreePort()`; `../integration-front/DESIGN.md` says why.
 - Use `useStack()` once per file.  The test process loads `@oo/shared` to talk to Redis, and it reads its config only on first load.
 - Tests in one file share a stack.  Start each with a new session, and give each signed-in user a unique name, because repositories last as long as the stack.
 - A test that stops back-master, as `shutdown.test.ts` does, goes in its own file.

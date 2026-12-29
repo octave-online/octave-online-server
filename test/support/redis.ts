@@ -19,6 +19,7 @@
  */
 
 import { execFileSync, spawnSync } from "child_process";
+import * as dgram from "dgram";
 import * as net from "net";
 
 import { Proc } from "./processes";
@@ -29,15 +30,39 @@ function findCommand(names: string[]): string {
 	return found;
 }
 
-export function getFreePort(): Promise<number> {
+// Below the ports that Linux assigns by itself, so that no outgoing connection or listen(0) can take one before
+// the server that it is meant for does.
+const FIRST_PORT = 20000;
+const END_PORT = 32768;
+
+// Resolves with false if the port is in use
+function listening(listen: (done: () => void) => void, server: net.Server|dgram.Socket): Promise<boolean> {
 	return new Promise((resolve, reject) => {
-		const server = net.createServer();
-		server.on("error", reject);
-		server.listen(0, () => {
-			const { port } = server.address() as net.AddressInfo;
-			server.close(() => resolve(port));
+		server.once("error", (err: NodeJS.ErrnoException) => {
+			if (err.code === "EADDRINUSE") resolve(false);
+			else reject(err);
 		});
+		listen(() => resolve(true));
 	});
+}
+
+// A port that stays ours until this process exits, although its server may start much later, or restart.
+export async function getFreePort(): Promise<number> {
+	for (;;) {
+		const port = FIRST_PORT + Math.floor(Math.random() * (END_PORT - FIRST_PORT));
+		// Holding the UDP port of the same number keeps other test files from choosing it.
+		const lock = dgram.createSocket("udp4");
+		if (!await listening((done) => lock.bind(port, "127.0.0.1", done), lock)) {
+			lock.close();
+			continue;
+		}
+		lock.unref();
+		const server = net.createServer();
+		if (await listening((done) => server.listen(port, done), server)) {
+			await new Promise((resolve) => server.close(resolve));
+			return port;
+		}
+	}
 }
 
 export class Redis {
