@@ -78,14 +78,17 @@ test("a plot has the form that front passes on", async (stack) => {
 
 test("file dialogs are cancelled, except that a suggested name is accepted", async (stack) => {
 	const { client } = await stack.session();
-	const dialogs = [["uigetfile()", "0\n"], ["uigetdir()", "0\n"], ["uiputfile(\"data.mat\")", "data.mat\n"]];
-	let expected = "";
-	for (const [index, [dialog, output]] of dialogs.entries()) {
-		client.command(`disp(${dialog})`);
-		await client.waitForPrompt(index + 2);
-		expected += output;
-		assert.strictEqual(client.output("stdout"), expected, dialog);
-	}
+	client.command("disp(uigetdir())");
+	await client.waitForPrompt(2);
+	client.command("disp(nthargout(1:3, @uigetfile))");
+	await client.waitForPrompt(3);
+	const cancelled = "0\n{\n  [1,1] = 0\n  [1,2] = 0\n  [1,3] = 0\n}\n";
+	assert.strictEqual(client.output("stdout"), cancelled);
+
+	client.command("disp(nthargout(1:3, @uiputfile, \"data.mat\"))");
+	await client.waitForPrompt(4);
+	// The name, the current folder with one slash at the end, and the first file type filter
+	assert.match(client.output("stdout").slice(cancelled.length), /^\{\n {2}\[1,1\] = data\.mat\n {2}\[1,2\] = \/.*[^/]\/\n {2}\[1,3\] = 1\n\}\n$/);
 	assert.strictEqual(client.output("stderr"), "");
 });
 
