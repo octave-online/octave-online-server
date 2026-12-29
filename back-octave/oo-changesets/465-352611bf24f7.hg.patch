@@ -1,0 +1,42 @@
+# HG changeset patch
+# User Octave Online Team <webmaster@octave-online.net>
+# Date 1798562254 28800
+#      Tue Dec 29 08:37:34 2026 -0800
+# Branch stable
+# Node ID 352611bf24f7c235cd9fb6faa348b8608194cd82
+# Parent  70e7101aeed45bb83cedba774ed08bea7c694c23
+Don't allocate memory for empty delimiter lists
+
+Every expression in the parse tree has a delimiter list, and most are empty.
+
+* pt-delimiter-list.h (tree_delimiter_list): Use std::vector as the
+container of the stack.
+
+🤖 Created using Claude Opus 5.6
+
+diff -r 70e7101aeed4 -r 352611bf24f7 libinterp/parse-tree/pt-delimiter-list.h
+--- a/libinterp/parse-tree/pt-delimiter-list.h	Mon Dec 28 16:42:31 2026 -0800
++++ b/libinterp/parse-tree/pt-delimiter-list.h	Tue Dec 29 08:37:34 2026 -0800
+@@ -29,6 +29,7 @@
+ #include "octave-config.h"
+ 
+ #include <stack>
++#include <vector>
+ 
+ #include "filepos.h"
+ #include "token.h"
+@@ -88,11 +89,12 @@
+     return elt.second.trailing_comments ();
+   }
+ 
+-  std::stack<element_type> delims () const { return m_delimiters; }
++  auto delims () const { return m_delimiters; }
+ 
+ private:
+ 
+-  std::stack<element_type> m_delimiters;
++  // Unlike the default std::deque, an empty std::vector allocates nothing.
++  std::stack<element_type, std::vector<element_type>> m_delimiters;
+ };
+ 
+ OCTAVE_END_NAMESPACE(octave)
