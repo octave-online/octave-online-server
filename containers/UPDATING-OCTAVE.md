@@ -194,17 +194,25 @@ If only *java.tst* fails, suspect the limit on address space (`selinux.prlimit.a
 
 ## 7. Measure memory
 
-No test covers this, and 11.3 more than doubled it.  Measure old and new with the same packages on the same machine:
+No test covers this, and 11.3 more than doubled it.  Compare the old and the new image on the same machine:
 
-1. Start Octave as a session does, with *octaverc.m*, and wait for the first prompt.
-2. Read `RssAnon` in `/proc/<pid>/status`.  This is the memory that sessions don't share.
+1. Start Octave through `octave-host`, with the environment variables from *back-master/src/session-impl.js*, and wait for the first `request-input` message.
+2. Read `RssAnon` in `/proc/<pid>/status` of the Octave process.  This is the memory that sessions don't share.
+3. Repeat it without packages (`--no-site-file`), to see whether Octave itself or a package has grown.
 
-| Private memory at startup | 9.3 | 11.3 | 11.3 with 465 |
+If you don't have Docker, use a temporary branch with a workflow that runs the published images.  Local builds are good enough while you work on a fix, but their numbers are different.
+
+| Private memory at startup | 9.3 | 11.3 | 11.3 with 465 to 467 |
 |---|---|---|---|
-| Without packages | 8.4 MB | 16.3 MB | 9.3 MB |
-| With our packages, except `interval` and `video` | 11.1 MB | 26.3 MB | 13.7 MB |
+| Without packages | 8.8 MB | 16.8 MB | 10.1 MB |
+| A session with our packages | 11.2 MB | 23.3 MB | 13.3 MB |
 
-These are from local ARM builds.  The cause was that Octave now keeps the tokens of all parsed code.  465 `473252c22504` (#112) reduces that.  In the next update, check whether Octave has fixed it, so that 465 can be dropped.
+The cause was that Octave now keeps the tokens of all parsed code.  Three changesets (#112) reduce that:
+
+- 465 `1a3fe5e7aec0`, in *pt-delimiter-list.h*: empty lists of parentheses allocate no memory.  This is the smallest change and saves the most.
+- 466 `0c20fa1cba92` and 467 `b87aa355fbe7`, in *token.h*: data that few tokens have is stored separately.
+
+In the next update, check whether Octave has fixed any of this, so that the changeset can be dropped.  Octave's development branch has moved both files from *libinterp/parse-tree* to *liboctinterp/parse-tree*.
 
 If you can't fix a memory problem right away, the update can still be merged, but not deployed.
 
@@ -225,7 +233,7 @@ The update to 11.3:
 | Pull request | Contents |
 |---|---|
 | #106 | Images, packages, and changesets 460 to 464 |
-| #112 | Changeset 465, for memory |
+| #112 | Changesets 465 to 467, for memory |
 | #105 | Options for URL requests in *back-master* |
 | #108 | Limit on address space for Java |
 | #110, #111 | `edit` and file dialogs |
