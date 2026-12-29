@@ -30,6 +30,7 @@
 //   disp(uigetdir())       disp(nthargout(1:3, @uigetfile))       disp(nthargout(1:3, @uiputfile, "name"))
 //   disp(urlread("url"))       disp(urlread("url", "get", {"name", "value"}))
 //   disp(urlread(["ur" "l"]))  disp(webwrite("url", "name", "value", weboptions("RequestMethod", "put")))
+//   disp(webread("url", weboptions("Timeout", 0.5)))
 //   edit name.m       mkdir("name");       cd("name")       symlink("target", "name");
 //   for i = 1:3 ... end, on separate lines       name, which runs name.m       % comments
 
@@ -123,8 +124,9 @@ async function fileDialog(multimode: string, filename: string): Promise<(string|
 }
 
 // back-master makes the request, because Octave has no network access.
-async function requestUrl(caller: string, url: string, action: string, param: string[]): Promise<string> {
-	send("request-url", { action, param, url });
+async function requestUrl(caller: string, url: string, action: string, param: string[], timeout = 5): Promise<string> {
+	const options = { timeout_ms: timeout * 1000, user_agent: "", username: "", password: "", header_fields: [] };
+	send("request-url", { action, options, param, url });
 	if (!urlAnswers.length) await new Promise<void>((resolve) => onUrlAnswer = resolve);
 	onUrlAnswer = null;
 	const [success, result] = urlAnswers.shift()!;
@@ -198,6 +200,8 @@ async function run(line: string): Promise<void> {
 		send("out", await requestUrl("urlread", m[1] + m[2], "", []) + "\n");
 	} else if ((m = /^disp\(webwrite\("([^"]*)", "([^"]*)", "([^"]*)", weboptions\("RequestMethod", "(\w+)"\)\)\)$/.exec(statement))) {
 		send("out", await requestUrl("__restful_service__", m[1], m[4], [m[2], m[3]]) + "\n");
+	} else if ((m = /^disp\(webread\("([^"]*)", weboptions\("Timeout", (\d+(?:\.\d+)?)\)\)\)$/.exec(statement))) {
+		send("out", await requestUrl("__restful_service__", m[1], "get", [], Number(m[2])) + "\n");
 	} else if ((m = /^edit (\S+)$/.exec(statement))) {
 		await edit(m[1]);
 	} else if ((m = /^mkdir\("(\w+)"\);$/.exec(statement))) {
