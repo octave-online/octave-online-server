@@ -72,8 +72,13 @@ RUN cd octave && \
 ### 6.4.0 ###
 ### 7.0.1 ###
 ### 7.4 ###
+# RUN cd octave/.build && \
+# 	ICOTOOL=echo ../configure --disable-readline --disable-docs --without-qt --without-opengl
+
+### 11.3 ###
+# Note: cURL is not needed, because octave-oo sends URL requests over the JSON link.
 RUN cd octave/.build && \
-	ICOTOOL=echo ../configure --disable-readline --disable-docs --without-qt --without-opengl
+	ICOTOOL=echo ../configure --disable-readline --disable-docs --without-qt --without-opengl --without-curl
 
 # Build Octave
 # This is the slowest part of the Dockerfile
