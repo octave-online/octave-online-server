@@ -27,7 +27,10 @@
 //   x = 5       x       disp(5)       disp("text")       disp(repmat("x", 1, 50000))
 //   error("message")       pause(0.5)       while true; end       clc       plot(1:3)       exit
 //   dlmwrite("file", 5)       printf("%s", fileread("file"))
+//   disp(uigetdir())       disp(nthargout(1:3, @uigetfile))       disp(nthargout(1:3, @uiputfile, "name"))
 //   disp(urlread("url"))       disp(urlread("url", "get", {"name", "value"}))
+//   disp(urlread(["ur" "l"]))  disp(webwrite("url", "name", "value", weboptions("RequestMethod", "put")))
+//   edit name.m       mkdir("name");       cd("name")       symlink("target", "name");
 //   for i = 1:3 ... end, on separate lines       name, which runs name.m       % comments
 
 import * as fs from "fs";
@@ -46,9 +49,13 @@ let lineNumber = 1;
 // The lines of an unfinished "for" block
 let block: string[]|null = null;
 let onInput: (() => void)|null = null;
+let onFileDialogAnswer: ((answer: string[]) => void)|null = null;
 let onShutdownAnswer: (() => void)|null = null;
 let onInterrupt: (() => void)|null = null;
-let onUrlAnswer: ((answer: [boolean, string]) => void)|null = null;
+let onUrlAnswer: (() => void)|null = null;
+// Like Octave, keeps an answer that nothing is waiting for, and uses it for the next request
+const urlAnswers: [boolean, string][] = [];
+let onNewFileAnswer: ((answer: boolean) => void)|null = null;
 
 function send(name: string, data: unknown): void {
 	process.stdout.write(JSON.stringify([name, data]));
@@ -103,13 +110,39 @@ function readFile(filename: string): string {
 	}
 }
 
+// Returns the file name, the folder, and the number of the file type filter.  They are all 0 if the user cancelled.
+async function fileDialog(multimode: string, filename: string): Promise<(string|number)[]> {
+	send("file-dialog", { filename, filter: [["*", "All Files"]], multimode, pathname: process.cwd(), title: "" });
+	const answer = await new Promise<string[]>((resolve) => onFileDialogAnswer = resolve);
+	onFileDialogAnswer = null;
+	// Octave accepts fewer items, but then outputs are missing.
+	if (answer.length !== 3 || !answer.every((item) => typeof item === "string")) {
+		throw new OctaveError(`fake-octave.ts expected 3 strings from the file dialog: ${JSON.stringify(answer)}`);
+	}
+	return answer[0] ? [answer[0], answer[1], parseInt(answer[2]) || 0] : [0, 0, 0];
+}
+
 // back-master makes the request, because Octave has no network access.
-async function readUrl(url: string, action: string, param: string[]): Promise<string> {
+async function requestUrl(caller: string, url: string, action: string, param: string[]): Promise<string> {
 	send("request-url", { action, param, url });
-	const [success, result] = await new Promise<[boolean, string]>((resolve) => onUrlAnswer = resolve);
+	if (!urlAnswers.length) await new Promise<void>((resolve) => onUrlAnswer = resolve);
 	onUrlAnswer = null;
-	if (!success) throw new OctaveError(`urlread: ${result}`);
+	const [success, result] = urlAnswers.shift()!;
+	if (!success) throw new OctaveError(`${caller}: ${result}`);
 	return Buffer.from(result, "base64").toString("utf-8");
+}
+
+async function edit(file: string): Promise<void> {
+	if (fs.existsSync(file)) {
+		send("edit-file", { file: path.resolve(file) });
+		return;
+	}
+	send("prompt-new-edit-file", { file });
+	const create = await new Promise<boolean>((resolve) => onNewFileAnswer = resolve);
+	onNewFileAnswer = null;
+	if (!create) return;
+	fs.writeFileSync(file, "function template ()\nendfunction\n");
+	send("edit-file", { file });
 }
 
 function display(name: string): void {
@@ -154,8 +187,26 @@ async function run(line: string): Promise<void> {
 		send("out", readFile(m[1]));
 	} else if (/^plot\(.*\)$/.test(statement)) {
 		send("show-static-plot", { command_number: lineNumber, content: "<svg>plot</svg>" });
+	} else if (/^disp\(uigetdir\(\)\)$/.test(statement)) {
+		send("out", (await fileDialog("dir", ""))[0] + "\n");
+	} else if ((m = /^disp\(nthargout\(1:3, @(?:uigetfile|uiputfile, "([^"]*)")\)\)$/.exec(statement))) {
+		const outputs = await fileDialog(m[1] === undefined ? "off" : "create", m[1] || "");
+		send("out", `{\n${outputs.map((value, i) => `  [1,${i + 1}] = ${value}\n`).join("")}}\n`);
 	} else if ((m = /^disp\(urlread\("([^"]*)"(?:, "(get)", \{(.*)\})?\)\)$/.exec(statement))) {
-		send("out", await readUrl(m[1], m[2] || "", JSON.parse(`[${m[3] || ""}]`)) + "\n");
+		send("out", await requestUrl("urlread", m[1], m[2] || "", JSON.parse(`[${m[3] || ""}]`)) + "\n");
+	} else if ((m = /^disp\(urlread\(\["([^"]*)" "([^"]*)"\]\)\)$/.exec(statement))) {
+		send("out", await requestUrl("urlread", m[1] + m[2], "", []) + "\n");
+	} else if ((m = /^disp\(webwrite\("([^"]*)", "([^"]*)", "([^"]*)", weboptions\("RequestMethod", "(\w+)"\)\)\)$/.exec(statement))) {
+		send("out", await requestUrl("__restful_service__", m[1], m[4], [m[2], m[3]]) + "\n");
+	} else if ((m = /^edit (\S+)$/.exec(statement))) {
+		await edit(m[1]);
+	} else if ((m = /^mkdir\("(\w+)"\);$/.exec(statement))) {
+		fs.mkdirSync(m[1]);
+	} else if ((m = /^symlink\("([^"]*)", "([^"]*)"\);$/.exec(statement))) {
+		fs.symlinkSync(m[1], m[2]);
+	} else if ((m = /^cd\("(\w+)"\)$/.exec(statement))) {
+		process.chdir(m[1]);
+		send("change-directory", { dir: process.cwd() });
 	} else if (variables.has(statement)) {
 		display(statement);
 	} else if (/^\w+$/.test(statement) && fs.existsSync(statement + ".m")) {
@@ -222,8 +273,13 @@ new JSONStreamSafe(process.stdin).on("data", ([name, data]: [string, any]) => {
 		if (onInput) onInput();
 	} else if (name === "confirm-shutdown-answer") {
 		if (data && onShutdownAnswer) onShutdownAnswer();
+	} else if (name === "file-dialog-answer") {
+		if (onFileDialogAnswer) onFileDialogAnswer(data);
 	} else if (name === "request-url-answer") {
-		if (onUrlAnswer) onUrlAnswer(data);
+		urlAnswers.push(data);
+		if (onUrlAnswer) onUrlAnswer();
+	} else if (name === "prompt-new-edit-file-answer") {
+		if (onNewFileAnswer) onNewFileAnswer(data);
 	}
 });
 process.stdin.on("end", () => process.exit(0));

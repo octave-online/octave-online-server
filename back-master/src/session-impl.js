@@ -31,6 +31,8 @@ const silent = require("@oo/shared").silent;
 const child_process = require("child_process");
 const logger = require("@oo/shared").logger;
 const pstree = require("ps-tree");
+const fs = require("fs");
+const os = require("os");
 const temp = require("temp");
 const OnlineOffline = require("@oo/shared").OnlineOffline;
 const Queue = require("@oo/shared").Queue;
@@ -331,6 +333,11 @@ class SessionSELinux extends SessionImpl {
 		this._hostSession = new HostProcessHandler(this.sessCode, this.options);
 	}
 
+	_getOctaveHome() {
+		// The sandbox mounts the data directory over the home directory of the current user.
+		return config.session.implementation === "unsafe" ? this._dataDir : fs.realpathSync(os.userInfo().homedir);
+	}
+
 	_makeNewFileSession(sessCode) {
 		return new FilesControllerHandler(sessCode);
 	}
@@ -387,6 +394,10 @@ class SessionDocker extends SessionImpl {
 	_makeSessions() {
 		this._filesSession = new FilesDockerHandler(this.sessCode);
 		this._hostSession = new HostDockerHandler(this.sessCode);
+	}
+
+	_getOctaveHome() {
+		return config.docker.cwd;
 	}
 
 	_makeNewFileSession(sessCode) {

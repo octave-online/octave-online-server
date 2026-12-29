@@ -245,7 +245,12 @@ function reportError(label, message) {
 		.event()
 		.setMessage(message)
 		.setUser(label);
-	client.report(errorEvent);
+	client.report(errorEvent, (e) => {
+		if (e) {
+			// eslint-disable-next-line no-console
+			console.error("Could not report error:", e);
+		}
+	});
 }
 
 ///// Logging /////
@@ -275,7 +280,11 @@ function writeLog(level, label, args) {
 	const message = util.format(...args);
 	const data = { label, message, objects: args };
 	const entry = client.entry(data);
-	client[level](entry);
+	client[level](entry).catch((e) => {
+		// Not logged through the logger, since that would upload this failure too.
+		// eslint-disable-next-line no-console
+		console.error("Could not write GCP log:", e);
+	});
 
 	if (level === "error") {
 		reportError(label, label + " " + message);

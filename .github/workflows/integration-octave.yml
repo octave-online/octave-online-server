@@ -2,24 +2,33 @@ name: Integration tests with real Octave
 
 # Runs the back integration tests with GNU Octave from the octave-oo image
 # instead of the fake one.  This also shows that the fake behaves like it.
+# Runs with the fake are in build-test.yml and don't wait for an image.
 
 on:
   push:
     paths:
     - 'back-filesystem/**'
     - 'back-master/**'
-    - 'back-octave/**'
-    - 'containers/octave-*/**'
     - 'shared/**'
     - 'test/integration-back/**'
     - 'test/support/**'
     - 'config_defaults.hjson'
     - '.github/workflows/integration-octave.yml'
   workflow_dispatch:
+  # octave-images.yml calls this when it has published a new image.
+  workflow_call:
+    inputs:
+      image:
+        type: string
+        required: true
 
 jobs:
   image:
+    if: ${{ !inputs.image }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     outputs:
       image: ${{ steps.image.outputs.image }}
     steps:
@@ -29,22 +38,40 @@ jobs:
     # The tag is computed in the same way as in octave-images.yml.
     - name: Find the octave-oo image for this commit
       id: image
+      env:
+        GH_TOKEN: ${{ github.token }}
       run: |
         commit() { git log -1 --format=%h --abbrev=7 -- "$@"; }
         tag="$(commit containers/octave-deps)-$(commit containers/octave-stable)-$(commit containers/octave-pkg)-$(commit containers/octave-oo back-octave)"
         image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/octave-oo:$tag"
-        if docker manifest inspect "$image" > /dev/null; then
+        if error=$(docker manifest inspect "$image" 2>&1 > /dev/null); then
           echo "image=$image" >> "$GITHUB_OUTPUT"
-        else
-          echo "::warning::$image is not published yet.  Run this workflow again after the \"Octave images\" workflow."
+          exit
         fi
+        # The same check as in containers/octave-oo/ci/image.sh
+        if ! grep -qiE 'manifest unknown|name unknown|not found|no such manifest|denied' <<< "$error"; then
+          echo "Cannot check for $image: $error" >&2
+          exit 1
+        fi
+        # "Octave images" runs the tests when the image is ready.  The same
+        # push has started it if it changed the image.  Otherwise, the image
+        # is from an earlier push, so start it for this commit.
+        active=$(gh run list --workflow octave-images.yml --commit "$GITHUB_SHA" --json event,status \
+          --jq '[.[] | select(.event != "pull_request" and .status != "completed")] | length')
+        if [[ $active == 0 ]]; then
+          gh workflow run octave-images.yml --ref "$GITHUB_REF"
+        fi
+        echo "::notice::$image is not published yet.  The \"Octave images\" workflow runs these tests when it is."
 
   integration-back:
     needs: image
-    if: needs.image.outputs.image
+    if: ${{ !cancelled() && (inputs.image || needs.image.outputs.image) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    container: ${{ needs.image.outputs.image }}
+    # Otherwise, it gets the permissions of the job in octave-images.yml.
+    permissions:
+      contents: read
+    container: ${{ inputs.image || needs.image.outputs.image }}
     steps:
     - uses: actions/checkout@v4
     - uses: actions/setup-node@v4

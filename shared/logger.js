@@ -26,7 +26,12 @@ let shared_gcp;
 let writeStackdriverLog = function(...args) {
 	if (shared_gcp === undefined) {		
 		try {
-			shared_gcp = require("./gcp/index");
+			const gcp = require("./gcp/index");
+			if (typeof gcp.writeLog !== "function") {
+				// Only partly loaded (circular require), so skip this entry and try again later.
+				return;
+			}
+			shared_gcp = gcp;
 		} catch(e) {
 			shared_gcp = null;
 			debugLogger("oo:logger").info("GCP logging disabled:", e.message);

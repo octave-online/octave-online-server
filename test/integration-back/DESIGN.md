@@ -13,13 +13,14 @@ The system under test is **back-master** and its **Redis** protocol, including *
 	  |                      v
 	  \--- git show --->  git-daemon and create-repo-service
 
-CI runs the suite twice: with a fake Octave, which is fast and needs no special build, and with GNU Octave and `octave-host` from the *octave-oo* image (`OO_TEST_OCTAVE_HOST`, `.github/workflows/integration-octave.yml`).  The tests are the same, so the second run also shows that the fake behaves like Octave.  That matters: the fake alone hid octave-online/private#22 and #23, and *test/integration-front* relies on it.
+CI runs the suite twice: with a fake Octave, which is fast and needs no special build, and with GNU Octave and `octave-host` from the *octave-oo* image (`OO_TEST_OCTAVE_HOST`, `.github/workflows/integration-octave.yml`).  The first run never waits for the image.  If a push changes the image, the second run starts when `.github/workflows/octave-images.yml` has published it.  The tests are the same, so the second run also shows that the fake behaves like Octave.  That matters: the fake alone hid octave-online/private#22 and #23, and *test/integration-front* relies on it.
 
 Not covered:
 
 - GNU Octave itself, beyond the statements that the fake understands.
 - `session.implementation` values other than `unsafe`.  SELinux mode is a TODO.
 - Flavor mode.
+- The `options` of a `request-url` message (time limit, headers, password), because the Octave that CI runs drops them.  `../url-request-unit.js` tests how the request is built; nothing runs the time limit.
 - The front server.  *test/integration-front* covers it and its Socket.IO protocol, with the real back-master behind it.  Test new behaviour in both when both protocols carry it: a bug can hide when front and back make the same wrong assumption.
 
 ## Where things are
@@ -71,6 +72,7 @@ Each of these prevents a flaky or misleading test.
 - To add a statement, record what real Octave sends for it, and make the fake send the same messages in the same order.
 - Pasted lines may get prompts between them, because Octave asks for input whenever it has run what has arrived so far.  To wait for a particular prompt, use its line number.  To run several statements as one command, save a script and run it.
 - Run a new or changed test with real Octave too.  In the CI image it loads many packages: starting can take over 2 s, and `ans` is set in a new workspace.
+- back-master logs commands.  To check that it doesn't log a secret, keep the secret whole out of the command, as `urls.test.ts` does.
 
 **Fake Octave**
 
