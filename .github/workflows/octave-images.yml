@@ -27,18 +27,17 @@ on:
         options: [none, deps, stable, pkg, oo]
         default: none
 
-# Branches share image tags, so publishing runs take turns to avoid
-# overwriting each other's images.
-concurrency:
-  group: ${{ github.event_name == 'pull_request' && github.ref || 'octave-images-publish' }}
-  cancel-in-progress: false
-  queue: max
-
 jobs:
   images:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 355
+    # Branches share image tags, so publishing jobs take turns to avoid
+    # overwriting each other's images.
+    concurrency:
+      group: ${{ github.event_name == 'pull_request' && github.ref || 'octave-images-publish' }}
+      cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       packages: write

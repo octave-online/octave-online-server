@@ -48,7 +48,8 @@ jobs:
           echo "image=$image" >> "$GITHUB_OUTPUT"
           exit
         fi
-        if ! grep -qiE 'manifest unknown|not found|no such manifest' <<< "$error"; then
+        # The same check as in containers/octave-oo/ci/image.sh
+        if ! grep -qiE 'manifest unknown|name unknown|not found|no such manifest|denied' <<< "$error"; then
           echo "Cannot check for $image: $error" >&2
           exit 1
         fi
@@ -67,6 +68,9 @@ jobs:
     if: ${{ !cancelled() && (inputs.image || needs.image.outputs.image) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Otherwise, it gets the permissions of the job in octave-images.yml.
+    permissions:
+      contents: read
     container: ${{ inputs.image || needs.image.outputs.image }}
     steps:
     - uses: actions/checkout@v4
