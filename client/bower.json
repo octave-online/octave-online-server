@@ -10,7 +10,7 @@
     "canvg": "latest",
     "ace": "https://github.com/vote539/ace/archive/oo.zip",
     "splittr": "latest",
-    "canvas-toBlob.js": "latest",
+    "canvas-toBlob.js": "https://github.com/octave-online/canvas-toBlob.js.git#c5070f3da0443043e721794803381e7c6fa48419",
     "blob": "latest",
     "FileSaver": "1.3.2",
     "ot": "latest"
