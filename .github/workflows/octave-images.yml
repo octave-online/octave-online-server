@@ -2,6 +2,7 @@ name: Octave images
 
 # Builds the octave-deps -> octave-stable -> octave-pkg -> octave-oo chain,
 # tests octave-oo, and pushes the images to GHCR.  See containers/README.md.
+# Then runs the back integration tests with the new image.
 
 on:
   push:
@@ -44,6 +45,8 @@ jobs:
     env:
       # Fork pull requests get a read-only token.
       PUSH: ${{ github.event_name != 'pull_request' }}
+    outputs:
+      image: ${{ steps.names.outputs.image }}
     steps:
     - uses: actions/checkout@v4
       with:
@@ -56,6 +59,7 @@ jobs:
         df -h /
 
     - name: Compute image names
+      id: names
       env:
         REBUILD: ${{ inputs.rebuild || 'none' }}
       run: |
@@ -80,6 +84,7 @@ jobs:
         add_image stable containers/octave-stable
         add_image pkg containers/octave-pkg
         add_image oo containers/octave-oo back-octave
+        echo "image=$registry/octave-oo:$tag" >> "$GITHUB_OUTPUT"
 
     - name: Log in to GHCR
       uses: docker/login-action@v3
@@ -144,3 +149,15 @@ jobs:
         name: octave-test-logs
         path: ci-logs/
         if-no-files-found: ignore
+
+  integration-back:
+    needs: images
+    # The images of fork pull requests are not published.
+    if: github.event_name != 'pull_request'
+    # The called workflow must not ask for more than this.
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/integration-octave.yml
+    with:
+      image: ${{ needs.images.outputs.image }}

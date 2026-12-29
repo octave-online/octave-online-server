@@ -116,7 +116,7 @@ GitHub Actions (*.github/workflows/octave-images.yml*) builds the four `octave-*
 
 An image tag lists, for the image and each image below it, the last commit that changed its inputs. Commits from unmerged branches are included. The workflow may also be run manually; tags of rebuilt images contain `.r<run id>`. To ensure stability, there is deliberately no `latest` tag.
 
-`octave-oo` is published only if it passes the tests in *containers/octave-oo/ci/test-list.txt*.
+`octave-oo` is published only if it passes the tests in *containers/octave-oo/ci/test-list.txt*.  The workflow then runs the tests in *test/integration-back* with the new image.
 
 When building the `oo-back` container, you may be able to set `--build-arg=FULL_BASE_IMAGE=ghcr.io/octave-online/octave-oo:<tag>` in order to avoid building all of the GNU Octave images, which take the most time.
 
