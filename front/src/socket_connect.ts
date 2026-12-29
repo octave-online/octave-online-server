@@ -26,6 +26,7 @@ import Uuid = require("uuid");
 
 import { BackServerHandler } from "./back_server_handler";
 import { Bucket, IBucket } from "./bucket_model";
+import { validateClientMessage } from "./client_messages";
 import { logger, ILogger, gcp } from "./shared_wrap";
 import { FlavorRecord } from "./flavor_record_model";
 import { IDestroyable, IWorkspace } from "./utils";
@@ -119,7 +120,7 @@ export class SocketHandler implements IDestroyable {
 			// 2. Process init data from client and load bucket info
 			raw_init: (next) => {
 				this.socket.once("init", (data) => {
-					next(null, data);
+					next(null, validateClientMessage("init", data));
 				});
 			},
 			init: ["user", "raw_init", ({user, raw_init}, next) => {
@@ -326,8 +327,11 @@ export class SocketHandler implements IDestroyable {
 
 	// When the client sends a message (data from downstream)
 	private onDataD(obj: any): void {
-		const name: string = obj.data[0] || "";
-		const data: any|null = obj.data[1] || null;
+		// The client can send an event named "*", so even obj may not be what we expect.
+		if (!Array.isArray(obj?.data)) return;
+		const name: string = obj.data[0];
+		const data = validateClientMessage(name, obj.data[1]);
+		if (!data) return;
 
 		// Check for name matches
 		switch(name){
