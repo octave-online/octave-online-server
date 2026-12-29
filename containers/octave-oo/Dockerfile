@@ -120,8 +120,7 @@ RUN cd octave && \
 	hg import ../back-octave/oo-changesets/464-70e7101aeed4.hg.patch && \
 	hg import ../back-octave/oo-changesets/465-352611bf24f7.hg.patch && \
 	hg import ../back-octave/oo-changesets/466-8287c835d681.hg.patch && \
-	hg import ../back-octave/oo-changesets/467-84463c502db4.hg.patch && \
-	hg import ../back-octave/oo-changesets/468-6ff207535ba2.hg.patch
+	hg import ../back-octave/oo-changesets/467-84463c502db4.hg.patch
 
 # Re-build with patches
 RUN cd octave/.build && make -j8
