@@ -545,7 +545,8 @@ class RedisMessenger extends EventEmitter {
 
 	_emitMessage(sessCode, message) {
 		let getData = (next) => {
-			if (message.data) return process.nextTick(() => {
+			// The data can be null or empty, so it doesn't show whether there is an attachment.
+			if (!message.attachment) return process.nextTick(() => {
 				next(null, message.data);
 			});
 			else {
