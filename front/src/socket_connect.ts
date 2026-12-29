@@ -34,10 +34,17 @@ import { SharedWorkspace } from "./workspace_shared";
 import { User, HydratedUser } from "./user_model";
 import { sendZipArchive } from "./email";
 
+const log = logger("socket-handler");
+
 const TOKEN_REGEX = /^\w*$/;
 const SHORTLINK_REGEX = /^[\p{L}\p{Nd}_-]{5,}$/u;
 
 const Base58 = BaseX("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz");
+
+// Doesn't refer to a SocketHandler, so it can't keep one in memory
+function onSocketError(err: unknown): void {
+	log.warn("Socket error:", err);
+}
 
 interface ISocketCustom extends SocketIO.Socket {
 	handler: SocketHandler;
@@ -278,6 +285,8 @@ export class SocketHandler implements IDestroyable {
 
 	private unlisten(): void {
 		this.socket.removeAllListeners();
+		// An "error" event that nothing listens for ends the process, and the client can send one, even just after it disconnects.
+		this.socket.on("error", onSocketError);
 		this.back.removeAllListeners();
 		this.back.unsubscribe();
 		if (this.workspace) {
