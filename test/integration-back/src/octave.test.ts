@@ -104,6 +104,37 @@ test("a saved script runs", async (stack) => {
 	assert.strictEqual(client.output("stdout"), "hello\ny = 2\n");
 });
 
+test("edit creates a new file with the name it was given, and sends it to the client", async (stack) => {
+	const user = testUser("editing_user");
+	const { client } = await stack.session(user);
+	client.command("edit script.m");
+	const script = await client.waitFor("fileadd");
+	assert.strictEqual(script.filename, "script.m");
+	assert.match(Buffer.from(script.content, "base64").toString("utf-8"), /^function .*\n/m);
+	client.command("mkdir(\"folder\");");
+	client.command("cd(\"folder\")");
+	client.command("edit inner.m");
+	assert.strictEqual((await client.waitFor("fileadd")).filename, "folder/inner.m");
+	await client.waitForPrompt(5);
+	assert.strictEqual(client.output("stderr"), "");
+
+	// The file manager reads the list from disk
+	client.send("list");
+	const { files } = await client.waitFor("user");
+	assert.deepStrictEqual(Object.keys(files).sort(), ["folder/inner.m", "script.m"]);
+	client.send("commit", { comment: "test" });
+	await client.waitFor("committed");
+	assert.match(stack.git.show(user.parametrized, "script.m") || "", /^function /m);
+});
+
+test("edit sends the client a file that Octave wrote earlier, with its content", async (stack) => {
+	const { client } = await stack.session();
+	client.command("dlmwrite(\"old.csv\", 5)");
+	client.command("edit old.csv");
+	const content = Buffer.from("5\n", "utf-8").toString("base64");
+	assert.deepStrictEqual(await client.waitFor("fileadd"), { filename: "old.csv", isText: true, content });
+});
+
 test("a file that Octave writes is listed after a refresh, and committed", async (stack) => {
 	const user = testUser("writing_user");
 	const session = await stack.session(user);

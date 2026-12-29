@@ -28,6 +28,7 @@
 //   error("message")       pause(0.5)       while true; end       clc       plot(1:3)       exit
 //   dlmwrite("file", 5)       printf("%s", fileread("file"))
 //   disp(urlread("url"))       disp(urlread("url", "get", {"name", "value"}))
+//   edit name.m       mkdir("name");       cd("name")
 //   for i = 1:3 ... end, on separate lines       name, which runs name.m       % comments
 
 import * as fs from "fs";
@@ -49,6 +50,7 @@ let onInput: (() => void)|null = null;
 let onShutdownAnswer: (() => void)|null = null;
 let onInterrupt: (() => void)|null = null;
 let onUrlAnswer: ((answer: [boolean, string]) => void)|null = null;
+let onNewFileAnswer: ((answer: boolean) => void)|null = null;
 
 function send(name: string, data: unknown): void {
 	process.stdout.write(JSON.stringify([name, data]));
@@ -112,6 +114,19 @@ async function readUrl(url: string, action: string, param: string[]): Promise<st
 	return Buffer.from(result, "base64").toString("utf-8");
 }
 
+async function edit(file: string): Promise<void> {
+	if (fs.existsSync(file)) {
+		send("edit-file", { file: path.resolve(file) });
+		return;
+	}
+	send("prompt-new-edit-file", { file });
+	const create = await new Promise<boolean>((resolve) => onNewFileAnswer = resolve);
+	onNewFileAnswer = null;
+	if (!create) return;
+	fs.writeFileSync(file, "function template ()\nendfunction\n");
+	send("edit-file", { file });
+}
+
 function display(name: string): void {
 	// Octave's output often arrives in pieces
 	send("out", `${name} = `);
@@ -156,6 +171,13 @@ async function run(line: string): Promise<void> {
 		send("show-static-plot", { command_number: lineNumber, content: "<svg>plot</svg>" });
 	} else if ((m = /^disp\(urlread\("([^"]*)"(?:, "(get)", \{(.*)\})?\)\)$/.exec(statement))) {
 		send("out", await readUrl(m[1], m[2] || "", JSON.parse(`[${m[3] || ""}]`)) + "\n");
+	} else if ((m = /^edit (\S+)$/.exec(statement))) {
+		await edit(m[1]);
+	} else if ((m = /^mkdir\("(\w+)"\);$/.exec(statement))) {
+		fs.mkdirSync(m[1]);
+	} else if ((m = /^cd\("(\w+)"\)$/.exec(statement))) {
+		process.chdir(m[1]);
+		send("change-directory", { dir: process.cwd() });
 	} else if (variables.has(statement)) {
 		display(statement);
 	} else if (/^\w+$/.test(statement) && fs.existsSync(statement + ".m")) {
@@ -224,6 +246,8 @@ new JSONStreamSafe(process.stdin).on("data", ([name, data]: [string, any]) => {
 		if (data && onShutdownAnswer) onShutdownAnswer();
 	} else if (name === "request-url-answer") {
 		if (onUrlAnswer) onUrlAnswer(data);
+	} else if (name === "prompt-new-edit-file-answer") {
+		if (onNewFileAnswer) onNewFileAnswer(data);
 	}
 });
 process.stdin.on("end", () => process.exit(0));

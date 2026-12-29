@@ -931,7 +931,6 @@ define(["jquery", "knockout", "canvg", "base64", "js/download", "ace/ext/static_
 				// socket.on("oo.touch-flavor", OctMethods.socketListeners.touchFlavor);
 				socket.on("restart-countdown", OctMethods.socketListeners.restartCountdown);
 				socket.on("change-directory", OctMethods.socketListeners.changeDirectory);
-				socket.on("edit-file", OctMethods.socketListeners.editFile);
 				socket.on("payload-paused", OctMethods.socketListeners.payloadPaused);
 			},
 			data: function(data){
@@ -1124,8 +1123,14 @@ define(["jquery", "knockout", "canvg", "base64", "js/download", "ace/ext/static_
 				}
 			},
 			fileadd: function(data){
-				if(data.isText){
-					var octFile = OctMethods.editor.add(data.filename,
+				// Happens when a file is uploaded and when it is passed to the "edit" command
+				var octFile = viewModel.getOctFileFromName(data.filename);
+				if(octFile){
+					// Keep any changes that the user has not saved yet
+					if(data.isText) octFile.savedContent(Base64.decode(data.content));
+					OctMethods.editor.open(octFile);
+				}else if(data.isText){
+					octFile = OctMethods.editor.add(data.filename,
 						Base64.decode(data.content));
 					OctMethods.editor.open(octFile);
 				}else{
@@ -1252,20 +1257,6 @@ define(["jquery", "knockout", "canvg", "base64", "js/download", "ace/ext/static_
 			},
 			changeDirectory: function(data) {
 				viewModel.cwd(data.dir);
-			},
-			editFile: function(data) {
-				if (!data || !data.file) return;
-				var match = data.file.match(/^\/home\/[^/]+\/(.*)$/);
-				if (!match) return;
-				var filename = match[1];
-				var octfile = viewModel.getOctFileFromName(filename);
-				if (!octfile) {
-					// New file
-					octfile = OctMethods.editor.create(filename);
-				}
-				if (octfile) {
-					octfile.open();
-				}
 			},
 			payloadPaused: function(data){
 				OctMethods.prompt.endCountdown();

@@ -300,6 +300,18 @@ class FilesController extends EventEmitter {
 				break;
 			}
 
+			case "read-file": {
+				if (!this.ready) return this._mlog.warn("read-file: not ready");
+				const filename = content.filename;
+				this._mlog.debug("Reading file:", filename);
+				this.workingUtil.getFileInfo(filename, (err, fileInfo) => {
+					if (err) return this._log.warn("read-file:", err);
+					if (!fileInfo) return this._mlog.debug("Not sending file with an illegal name:", filename);
+					this._sendMessage("fileadd", fileInfo);
+				});
+				break;
+			}
+
 			case "read-delete-binary": {
 				if (!this.ready) return this._mlog.warn("read-delete-binary: not ready");
 				const filename = content.filename;

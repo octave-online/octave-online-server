@@ -67,6 +67,14 @@ test("deleting a missing file reports an error", async (stack) => {
 	await client.waitForOutput("stderr", "missing.m does not exist");
 });
 
+test("a file that edit creates is added to the file list", async (stack) => {
+	const { client } = await stack.guest();
+	client.command("edit script.m");
+	const { filename, isText, content } = await client.waitFor("fileadd");
+	assert.strictEqual(filename, "script.m");
+	assert.deepStrictEqual(await list(client), { "script.m": { isText, content } });
+});
+
 test("an uploaded file is listed and can be read", async (stack) => {
 	const { client } = await stack.guest();
 	const content = Buffer.from("1,2,3\n", "utf-8");
