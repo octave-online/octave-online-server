@@ -146,6 +146,8 @@ class HostProcessHandler extends ProcessHandler {
 		const envVars = [
 			"env", "GNUTERM=svg",
 			"env", "LD_LIBRARY_PATH=/usr/local/lib",
+			// glibc reserves address space for every thread that allocates memory.  Without this limit, Java's threads use up selinux.prlimit.addressSpace.
+			"env", "MALLOC_ARENA_MAX=2",
 			"env", "OO_SESSCODE="+this.sessCode,
 			"env", "OO_TIER="+this.options.tier
 		];
