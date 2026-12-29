@@ -74,7 +74,7 @@ Each of these prevents a flaky or misleading test.
 **Protocol**
 
 - Send `init` only after receiving the server's `init`, as `stack.open()` does.  Earlier, front isn't listening for it.
-- Never send an event without a payload; `Client.send` defaults to `{}`.  A falsy payload is taken to be a large one stored separately in Redis, and the back server waits for an attachment that doesn't exist.
+- Send every event with a payload, as the web client does; `Client.send` defaults to `{}`.  Only `malformed.test.ts` leaves it out.
 - Wait for the first socket's `prompt` before a second one joins the session.  Closing either socket ends the session for both.
 - A socket that joins a live session gets `prompt` as `{}`, without a `line_number`.
 - Guests get no `user` event (the file list) unless they ask with `list`.
