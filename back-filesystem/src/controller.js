@@ -300,15 +300,15 @@ class FilesController extends EventEmitter {
 				break;
 			}
 
-			case "read-file": {
-				const responseName = "file-info:" + content.id;
-				if (!this.ready) return this._fail(responseName, "warn", "read-file: not ready");
-				const filename = content.filename;
-				this._mlog.debug("Reading file:", filename);
+			case "read-and-open-file": {
+				if (!this.ready) return this._mlog.warn("read-and-open-file: not ready");
+				const { file, filename } = content;
+				this._mlog.debug("Reading file to open:", filename);
 				this.workingUtil.getFileInfo(filename, (err, fileInfo) => {
-					if (err) return this._fail(responseName, "warn", "read-file:", err);
-					if (!fileInfo) return this._fail(responseName, "debug", "Not sending a file that is not listed:", filename);
-					this._sendMessage(responseName, { success: true, fileInfo });
+					if (err) return this._log.warn("read-and-open-file:", err);
+					if (!fileInfo) return this._log.debug("Not opening a file that is not listed:", filename);
+					// Older clients use only "file".  Keep it as Octave sent it: they can overwrite a new file if they get its absolute path.
+					this._sendMessage("edit-file", Object.assign({ file }, fileInfo));
 				});
 				break;
 			}

@@ -108,16 +108,16 @@ test("edit creates a new file with the name it was given, and sends it to the cl
 	const user = testUser("editing_user");
 	const { client } = await stack.session(user);
 	client.command("edit script.m");
-	const script = await client.waitFor("file-info");
-	assert.strictEqual(script.filename, "script.m");
-	assert.match(Buffer.from(script.content, "base64").toString("utf-8"), /^function .*\n/m);
+	const { content, ...script } = await client.waitFor("edit-file");
 	// Older clients would overwrite the new file if "file" were an absolute path.
-	assert.deepStrictEqual(await client.waitFor("edit-file"), { file: "script.m", filename: "script.m" });
+	assert.deepStrictEqual(script, { file: "script.m", filename: "script.m", isText: true });
+	assert.match(Buffer.from(content, "base64").toString("utf-8"), /^function .*\n/m);
 	client.command("mkdir(\"folder\");");
 	client.command("cd(\"folder\")");
 	client.command("edit inner.m");
-	assert.strictEqual((await client.waitFor("file-info")).filename, "folder/inner.m");
-	assert.deepStrictEqual(await client.waitFor("edit-file"), { file: "inner.m", filename: "folder/inner.m" });
+	const inner = await client.waitFor("edit-file");
+	assert.strictEqual(inner.file, "inner.m");
+	assert.strictEqual(inner.filename, "folder/inner.m");
 	await client.waitForPrompt(5);
 	assert.strictEqual(client.output("stderr"), "");
 
@@ -130,31 +130,29 @@ test("edit creates a new file with the name it was given, and sends it to the cl
 	assert.match(stack.git.show(user.parametrized, "script.m") || "", /^function /m);
 });
 
-test("edit sends the client a file that Octave wrote earlier, with its content first", async (stack) => {
+test("edit sends the client a file that Octave wrote earlier, with its content", async (stack) => {
 	const { client } = await stack.session();
 	client.command("dlmwrite(\"old.csv\", 5)");
 	client.command("edit old.csv");
-	const content = Buffer.from("5\n", "utf-8").toString("base64");
-	assert.deepStrictEqual(await client.waitFor("file-info"), { filename: "old.csv", isText: true, content });
-	const { file, filename } = await client.waitFor("edit-file");
-	assert.strictEqual(filename, "old.csv");
+	const { file, ...info } = await client.waitFor("edit-file");
+	assert.deepStrictEqual(info, { filename: "old.csv", isText: true, content: Buffer.from("5\n", "utf-8").toString("base64") });
 	assert.match(file, /^\/.*\/old\.csv$/);
-	// The client opens the file only if it knows it already.
-	const names = client.events.map((e) => e.name);
-	assert.ok(names.indexOf("file-info") < names.indexOf("edit-file"));
+	await client.waitForPrompt(3);
+	// The message that Octave sent, without the content, is not forwarded.
+	assert.strictEqual(client.events.filter((e) => e.name === "edit-file").length, 1);
 });
 
-test("edit doesn't send the content of a file outside the user's directory", async (stack) => {
+test("edit doesn't send the client a file outside the user's directory", async (stack) => {
 	const { client } = await stack.session();
 	client.command("symlink(\"/etc/passwd\", \"link.txt\");");
 	client.command("symlink(\"/etc\", \"folder\");");
 	for (const name of ["link.txt", "folder/passwd"]) {
 		client.command(`edit ${name}`);
-		assert.strictEqual((await client.waitFor("edit-file")).filename, name);
+		await stack.back.waitForOutput(new RegExp(`Not opening a file that is not listed: ${name}`));
 	}
 	client.command("edit /etc/passwd");
-	assert.deepStrictEqual(await client.waitFor("edit-file"), { file: "/etc/passwd" });
-	assert.ok(!client.events.some((e) => e.name === "file-info"));
+	await stack.back.waitForOutput(/Edited file is not in the home directory: \/etc\/passwd/);
+	assert.ok(!client.events.some((e) => e.name === "edit-file"));
 });
 
 test("a file that Octave writes is listed after a refresh, and committed", async (stack) => {

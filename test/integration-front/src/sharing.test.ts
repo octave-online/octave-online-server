@@ -72,7 +72,7 @@ test("a file that edit creates is shared", async (stack) => {
 	owner.client.command("edit script.m");
 	const isFile = (d: any) => d.filename === "script.m";
 	for (const client of [owner.client, guest]) {
-		const { content } = await client.waitFor("file-info", isFile);
+		const { content } = await client.waitFor("edit-file", isFile);
 		const { docId } = await client.waitFor("ws.doc", isFile);
 		const doc = await client.waitFor("ot.doc", (d) => d.docId === docId);
 		assert.strictEqual(doc.content, Buffer.from(content, "base64").toString("utf-8"));

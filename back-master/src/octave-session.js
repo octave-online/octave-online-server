@@ -648,9 +648,9 @@ class OctaveSession extends OnlineOffline {
 				break;
 
 			case "edit-file":
-				// Sent to the client later, after the content of the file
-				this._openEditedFile(content.file);
-				return;
+				// This message arrives twice.  Octave sends it first, with only "file", when the user runs "edit".  The client may not know the file yet, because Octave may have just created it, so the message is not forwarded.  Instead, the file manager reads the file and sends "edit-file" again with "filename" and the content, and that one goes to the client.
+				if (content.filename === undefined) return this._openEditedFile(content.file);
+				break;
 
 			case "display-warning":
 				var opWarningMatch = /(the '.*' operator)/.exec(content.message);
@@ -681,7 +681,7 @@ class OctaveSession extends OnlineOffline {
 			if (/^\/tmp\/octave-help-/.test(content)) return;
 			if (/built-in-docstrings' not found/.test(content)) return;
 		}
-		if (/^(multi-binary|file-info):[\w-]+$/.test(name)) return;
+		if (/^multi-binary:[\w-]+$/.test(name)) return;
 
 		// Forward remaining events downstream
 		this.emit("message", name, content);
@@ -740,23 +740,13 @@ class OctaveSession extends OnlineOffline {
 		}
 	}
 
-	// Octave may have created the file that the user passed to "edit", so the client may not know it yet.  Send its content first.
+	// Asks the file manager to send the client a file that the user passed to "edit"
 	_openEditedFile(file) {
 		// Octave sends a path that is absolute or relative to its working directory.  The file manager and the client need one relative to the user's home directory.
 		const home = this._getOctaveHome();
-		const filename = path.relative(home, path.resolve(this._octaveCwd || home, file));
-		if (filename.split(path.sep)[0] === "..") {
-			this._log.debug("Edited file is not in the home directory:", filename);
-			this.emit("message", "edit-file", { file });
-			return;
-		}
-		const jobId = uuid.v4();
-		this._onceMessageFromFiles("file-info:" + jobId, (err, data) => {
-			if (data.success) this.emit("message", "file-info", data.fileInfo);
-			// Older clients use only "file".  Keep it as Octave sent it: they can overwrite a new file if they get its absolute path.
-			this.emit("message", "edit-file", { file, filename });
-		});
-		this._sendMessageToFiles("read-file", { id: jobId, filename });
+		const pathname = path.resolve(this._octaveCwd || home, file);
+		if (!pathname.startsWith(home + path.sep)) return this._log.debug("Edited file is not in the home directory:", pathname);
+		this._sendMessageToFiles("read-and-open-file", { file, filename: path.relative(home, pathname) });
 	}
 
 	_handleError(err) {
