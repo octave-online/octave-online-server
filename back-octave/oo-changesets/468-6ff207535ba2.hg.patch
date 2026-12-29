@@ -1,0 +1,256 @@
+# HG changeset patch
+# User Octave Online Team <webmaster@octave-online.net>
+# Date 1798562405 28800
+#      Tue Dec 29 08:40:05 2026 -0800
+# Branch stable
+# Node ID 6ff207535ba2c19ae928970b55abe4c39e49d238
+# Parent  84463c502db496d20489a422a082860affe484cd
+Share the data of copied tokens
+
+Parse tree elements hold many copies of tokens, and many tokens that are not
+used.  Copies now share their data, and an invalid token has none.
+
+* token.h (token::token_rep): New class that holds the data of a token.
+(token::rep, token::writable): New functions.
+(token::make_extra): Delete.
+(token::extra, token::writable_extra): Move to token::token_rep.
+
+🤖 Created using Claude Opus 5.6
+
+diff -r 84463c502db4 -r 6ff207535ba2 libinterp/parse-tree/token.h
+--- a/libinterp/parse-tree/token.h	Tue Dec 29 08:37:35 2026 -0800
++++ b/libinterp/parse-tree/token.h	Tue Dec 29 08:40:05 2026 -0800
+@@ -74,96 +74,94 @@
+     while_end,
+   };
+ 
+-  token ()
+-    : m_type_tag (invalid_token)
+-  { }
++  token () = default;
+ 
+   token (int id, const filepos& beg_pos, const filepos& end_pos, const comment_list& lst = comment_list ())
+-    : m_beg_pos (beg_pos), m_end_pos (end_pos), m_tok_id (id), m_extra (make_extra ("", lst))
++    : m_rep (std::make_shared<token_rep> (beg_pos, end_pos, id, generic_token, tok_info (), "", lst))
+   { }
+ 
+   token (int id, bool is_kw, const filepos& beg_pos, const filepos& end_pos, const comment_list& lst = comment_list ())
+-    : m_beg_pos (beg_pos), m_end_pos (end_pos), m_tok_id (id), m_type_tag (is_kw ? keyword_token : generic_token), m_extra (make_extra ("", lst))
++    : m_rep (std::make_shared<token_rep> (beg_pos, end_pos, id, is_kw ? keyword_token : generic_token, tok_info (), "", lst))
+   { }
+ 
+   token (int id, const char *s, const filepos& beg_pos, const filepos& end_pos, const comment_list& lst = comment_list ())
+-    : m_beg_pos (beg_pos), m_end_pos (end_pos), m_tok_id (id), m_type_tag (string_token), m_tok_info (s), m_extra (make_extra ("", lst))
++    : m_rep (std::make_shared<token_rep> (beg_pos, end_pos, id, string_token, tok_info (s), "", lst))
+   { }
+ 
+   token (int id, const std::string& s, const filepos& beg_pos, const filepos& end_pos, const comment_list& lst = comment_list ())
+-    : m_beg_pos (beg_pos), m_end_pos (end_pos), m_tok_id (id), m_type_tag (string_token), m_tok_info (s), m_extra (make_extra ("", lst))
++    : m_rep (std::make_shared<token_rep> (beg_pos, end_pos, id, string_token, tok_info (s), "", lst))
+   { }
+ 
+   token (int id, const octave_value& val, const std::string& s, const filepos& beg_pos, const filepos& end_pos, const comment_list& lst = comment_list ())
+-    : m_beg_pos (beg_pos), m_end_pos (end_pos), m_tok_id (id), m_type_tag (numeric_token), m_tok_info (val), m_extra (make_extra (s, lst))
++    : m_rep (std::make_shared<token_rep> (beg_pos, end_pos, id, numeric_token, tok_info (val), s, lst))
+   { }
+ 
+   token (int id, end_tok_type t, const filepos& beg_pos, const filepos& end_pos, const comment_list& lst = comment_list ())
+-    : m_beg_pos (beg_pos), m_end_pos (end_pos), m_tok_id (id), m_type_tag (ettype_token), m_tok_info (t), m_extra (make_extra ("", lst))
++    : m_rep (std::make_shared<token_rep> (beg_pos, end_pos, id, ettype_token, tok_info (t), "", lst))
+   { }
+ 
+   token (int id, const std::string& meth, const std::string& cls, const filepos& beg_pos, const filepos& end_pos, const comment_list& lst = comment_list ())
+-    : m_beg_pos (beg_pos), m_end_pos (end_pos), m_tok_id (id), m_type_tag (scls_name_token), m_tok_info (meth, cls), m_extra (make_extra ("", lst))
++    : m_rep (std::make_shared<token_rep> (beg_pos, end_pos, id, scls_name_token, tok_info (meth, cls), "", lst))
+   { }
+ 
+   OCTAVE_DEFAULT_COPY_MOVE_DELETE (token)
+ 
+-  void mark_may_be_command () { m_maybe_cmd = true; }
+-  bool may_be_command () const { return m_maybe_cmd; }
++  void mark_may_be_command () { writable ().m_maybe_cmd = true; }
++  bool may_be_command () const { return rep ().m_maybe_cmd; }
+ 
+-  void mark_trailing_space () { m_tspc = true; }
+-  bool space_follows_token () const { return m_tspc; }
++  void mark_trailing_space () { writable ().m_tspc = true; }
++  bool space_follows_token () const { return rep ().m_tspc; }
+ 
+-  operator bool () const { return m_type_tag != invalid_token; }
++  operator bool () const { return rep ().m_type_tag != invalid_token; }
+ 
+-  int token_id () const { return m_tok_id; }
++  int token_id () const { return rep ().m_tok_id; }
+ 
+-  bool token_is (int id) const { return m_tok_id == id; }
++  bool token_is (int id) const { return rep ().m_tok_id == id; }
+   bool token_is (const token *tok) const
+   {
+     return tok ? token_is (tok->token_id ()) : false;
+   }
+ 
+-  filepos beg_pos () const { return m_beg_pos; }
+-  filepos end_pos () const { return m_end_pos; }
++  filepos beg_pos () const { return rep ().m_beg_pos; }
++  filepos end_pos () const { return rep ().m_end_pos; }
+ 
+-  void beg_pos (const filepos& pos) { m_beg_pos = pos; }
+-  void end_pos (const filepos& pos) { m_end_pos = pos; }
++  void beg_pos (const filepos& pos) { writable ().m_beg_pos = pos; }
++  void end_pos (const filepos& pos) { writable ().m_end_pos = pos; }
+ 
+-  comment_list leading_comments () const { return extra ().m_leading_comments; }
+-  comment_list trailing_comments () const { return extra ().m_trailing_comments; }
++  comment_list leading_comments () const { return rep ().extra ().m_leading_comments; }
++  comment_list trailing_comments () const { return rep ().extra ().m_trailing_comments; }
+ 
+   void leading_comments (const comment_list& lst)
+   {
+     if (! lst.empty () || ! leading_comments ().empty ())
+-      writable_extra ().m_leading_comments = lst;
++      writable ().writable_extra ().m_leading_comments = lst;
+   }
+   void trailing_comments (const comment_list& lst)
+   {
+     if (! lst.empty () || ! trailing_comments ().empty ())
+-      writable_extra ().m_trailing_comments = lst;
++      writable ().writable_extra ().m_trailing_comments = lst;
+   }
+ 
+   // These will probably be removed.
+-  int line () const { return m_beg_pos.line (); }
+-  int column () const { return m_beg_pos.column (); }
++  int line () const { return rep ().m_beg_pos.line (); }
++  int column () const { return rep ().m_beg_pos.column (); }
+ 
+   bool iskeyword () const
+   {
+-    return m_type_tag == keyword_token || m_type_tag == ettype_token;
++    return rep ().m_type_tag == keyword_token || rep ().m_type_tag == ettype_token;
+   }
+ 
+-  bool isstring () const { return m_type_tag == string_token; }
++  bool isstring () const { return rep ().m_type_tag == string_token; }
+ 
+-  std::string text () const { return m_tok_info.text (); }
+-  octave_value number () const { return m_tok_info.number (); }
+-  token_type ttype () const { return m_type_tag; }
+-  end_tok_type ettype () const { return m_tok_info.ettype (); }
++  std::string text () const { return rep ().m_tok_info.text (); }
++  octave_value number () const { return rep ().m_tok_info.number (); }
++  token_type ttype () const { return rep ().m_type_tag; }
++  end_tok_type ettype () const { return rep ().m_tok_info.ettype (); }
+ 
+-  std::string superclass_method_name () const { return m_tok_info.superclass_method_name (); }
+-  std::string superclass_class_name () const { return m_tok_info.superclass_class_name (); }
++  std::string superclass_method_name () const { return rep ().m_tok_info.superclass_method_name (); }
++  std::string superclass_class_name () const { return rep ().m_tok_info.superclass_class_name (); }
+ 
+-  std::string text_rep () const { return extra ().m_orig_text; }
++  std::string text_rep () const { return rep ().extra ().m_orig_text; }
+ 
+ private:
+ 
+@@ -265,46 +263,72 @@
+     comment_list m_trailing_comments;
+   };
+ 
+-  static std::shared_ptr<token_extra>
+-  make_extra (const std::string& orig_text, const comment_list& lst)
++  class token_rep
+   {
+-    if (orig_text.empty () && lst.empty ())
+-      return nullptr;
++  public:
++
++    token_rep () = default;
++
++    token_rep (const filepos& beg_pos, const filepos& end_pos, int id, token_type type_tag, const tok_info& info, const std::string& orig_text, const comment_list& lst)
++      : m_beg_pos (beg_pos), m_end_pos (end_pos), m_tok_id (id), m_type_tag (type_tag), m_tok_info (info)
++    {
++      if (! orig_text.empty () || ! lst.empty ())
++        m_extra = std::make_shared<token_extra> (token_extra {orig_text, lst, comment_list ()});
++    }
++
++    const token_extra& extra () const
++    {
++      static const token_extra no_extra;
++
++      return m_extra ? *m_extra : no_extra;
++    }
++
++    token_extra& writable_extra ()
++    {
++      // Copies of a token_rep share this object, so always copy it.
++      m_extra = std::make_shared<token_extra> (extra ());
+ 
+-    return std::make_shared<token_extra> (token_extra {orig_text, lst, comment_list ()});
++      return *m_extra;
++    }
++
++    bool m_maybe_cmd {false};
++
++    bool m_tspc {false};
++
++    filepos m_beg_pos;
++    filepos m_end_pos;
++
++    int m_tok_id {-1};
++
++    token_type m_type_tag {invalid_token};
++
++    tok_info m_tok_info;
++
++    std::shared_ptr<token_extra> m_extra;
++  };
++
++  const token_rep& rep () const
++  {
++    static const token_rep invalid_rep;
++
++    return m_rep ? *m_rep : invalid_rep;
+   }
+ 
+-  const token_extra& extra () const
++  token_rep& writable ()
+   {
+-    static const token_extra no_extra;
+-
+-    return m_extra ? *m_extra : no_extra;
+-  }
++    if (! m_rep)
++      m_rep = std::make_shared<token_rep> ();
++    else if (m_rep.use_count () > 1)
++      m_rep = std::make_shared<token_rep> (*m_rep);
+ 
+-  token_extra& writable_extra ()
+-  {
+-    // Copies of a token share this object, so always copy it.
+-    m_extra = std::make_shared<token_extra> (extra ());
+-
+-    return *m_extra;
++    return *m_rep;
+   }
+ 
+   //--------
+ 
+-  bool m_maybe_cmd {false};
+-
+-  bool m_tspc {false};
+-
+-  filepos m_beg_pos;
+-  filepos m_end_pos;
+-
+-  int m_tok_id {-1};
+-
+-  token_type m_type_tag {generic_token};
+-
+-  tok_info m_tok_info;
+-
+-  std::shared_ptr<token_extra> m_extra;
++  // Parse tree elements hold many copies of tokens, and many tokens that
++  // are not used.  Copies share their data, and an invalid token has none.
++  std::shared_ptr<token_rep> m_rep;
+ };
+ 
+ OCTAVE_END_NAMESPACE(octave)
