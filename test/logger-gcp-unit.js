@@ -55,10 +55,10 @@ test("GCP logging loads when config.hjson is missing", (t) => {
 			recursive: true,
 			filter: (src) => path.basename(src) !== "node_modules",
 		});
-		fs.symlinkSync(path.join(sharedDir, "node_modules"), path.join(tmpShared, "node_modules"), "dir");
 		fs.copyFileSync(path.join(sharedDir, "..", "config_defaults.hjson"), path.join(root, "config_defaults.hjson"));
 
-		const env = { ...process.env, NODE_PATH: nodePath };
+		// The stand-ins come first, because the real packages may be installed in shared.
+		const env = { ...process.env, NODE_PATH: [nodePath, path.join(sharedDir, "node_modules")].join(path.delimiter) };
 		delete env.OO_CONFIG_PATH;
 		const result = child_process.spawnSync(process.execPath, ["-e", `
 			const { gcp } = require("./shared");
