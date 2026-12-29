@@ -1,25 +1,30 @@
 # HG changeset patch
 # User Octave Online Team <webmaster@octave-online.net>
-# Date 1798567951 28800
-#      Tue Dec 29 10:12:31 2026 -0800
+# Date 1798571584 28800
+#      Tue Dec 29 11:13:04 2026 -0800
 # Branch stable
-# Node ID 7f7fd2815543d7c79adb85b2322853d3d0af0e33
-# Parent  6c3e4069f013ec63dc8cf666676f339e2b26b248
+# Node ID 7d1543d65196a218d3d609d17450f078440355de
+# Parent  55402c37f63f4c0bcb035c8461d5f4669f4ead6e
 Store superclass info of tokens through a pointer
 
 It is rarely used, but it determined the size of every token.
 
-Impact: reduces the private memory of octave-cli 11.3 after startup, without
-packages, from 12.3 MB to 11.6 MB.
+Impact on octave-cli 11.3 (aarch64), in addition to the previous change:
+
+* Memory: the private memory after startup, without packages, decreases from
+12.3 MB to 11.6 MB.
+* Performance: a loop with 20,000 statements in its body is 12% faster,
+probably because more of the parse tree fits in the CPU cache.  There is no
+clear improvement for up to 5,000 statements or for parsing.
 
 * token.h (token::tok_info::superclass_info_ptr): New type.
 (token::tok_info): Use it.
 
 🤖 Created using Claude Opus 5.6
 
-diff -r 6c3e4069f013 -r 7f7fd2815543 libinterp/parse-tree/token.h
---- a/libinterp/parse-tree/token.h	Tue Dec 29 10:12:31 2026 -0800
-+++ b/libinterp/parse-tree/token.h	Tue Dec 29 10:12:31 2026 -0800
+diff -r 55402c37f63f -r 7d1543d65196 libinterp/parse-tree/token.h
+--- a/libinterp/parse-tree/token.h	Tue Dec 29 11:13:04 2026 -0800
++++ b/libinterp/parse-tree/token.h	Tue Dec 29 11:13:04 2026 -0800
 @@ -28,6 +28,7 @@
  
  #include "octave-config.h"
