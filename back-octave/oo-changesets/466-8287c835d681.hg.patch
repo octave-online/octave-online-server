@@ -1,0 +1,65 @@
+# HG changeset patch
+# User Octave Online Team <webmaster@octave-online.net>
+# Date 1798562254 28800
+#      Tue Dec 29 08:37:34 2026 -0800
+# Branch stable
+# Node ID 8287c835d68137e66927a2a6b8475c4a0718bfbe
+# Parent  352611bf24f7c235cd9fb6faa348b8608194cd82
+Store superclass info of tokens through a pointer
+
+It is rarely used, but it determined the size of every token.
+
+* token.h (token::tok_info::superclass_info_ptr): New type.
+(token::tok_info): Use it.
+
+🤖 Created using Claude Opus 5.6
+
+diff -r 352611bf24f7 -r 8287c835d681 libinterp/parse-tree/token.h
+--- a/libinterp/parse-tree/token.h	Tue Dec 29 08:37:34 2026 -0800
++++ b/libinterp/parse-tree/token.h	Tue Dec 29 08:37:34 2026 -0800
+@@ -28,6 +28,7 @@
+ 
+ #include "octave-config.h"
+ 
++#include <memory>
+ #include <string>
+ #include <variant>
+ 
+@@ -197,7 +198,7 @@
+ 
+     tok_info (end_tok_type et) : m_value (et) { }
+ 
+-    tok_info (const std::string& meth, const std::string& cls) : m_value (superclass_info (meth, cls)) { }
++    tok_info (const std::string& meth, const std::string& cls) : m_value (std::make_shared<const superclass_info> (meth, cls)) { }
+ 
+     OCTAVE_DEFAULT_CONSTRUCT_COPY_MOVE_DELETE (tok_info)
+ 
+@@ -222,20 +223,23 @@
+     std::string
+     superclass_method_name () const
+     {
+-      panic_unless (std::holds_alternative<superclass_info> (m_value));
+-      return std::get<superclass_info> (m_value).method_name ();
++      panic_unless (std::holds_alternative<superclass_info_ptr> (m_value));
++      return std::get<superclass_info_ptr> (m_value)->method_name ();
+     }
+ 
+     std::string
+     superclass_class_name () const
+     {
+-      panic_unless (std::holds_alternative<superclass_info> (m_value));
+-      return std::get<superclass_info> (m_value).class_name ();
++      panic_unless (std::holds_alternative<superclass_info_ptr> (m_value));
++      return std::get<superclass_info_ptr> (m_value)->class_name ();
+     }
+ 
+   private:
+ 
+-    std::variant<std::string, octave_value, end_tok_type, superclass_info> m_value;
++    // Rarely used, and larger than the other types.
++    typedef std::shared_ptr<const superclass_info> superclass_info_ptr;
++
++    std::variant<std::string, octave_value, end_tok_type, superclass_info_ptr> m_value;
+   };
+ 
+   //--------
