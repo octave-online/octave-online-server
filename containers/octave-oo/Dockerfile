@@ -106,10 +106,17 @@ RUN cd back-octave && make && make install
 #	hg import ../back-octave/oo-changesets/430-d2250ae9bddd.hg.patch
 
 ### 9.3 (based on 5854a65df8f5) ###
+# RUN cd octave && \
+#	hg import ../back-octave/oo-changesets/450-814cb079e057.hg.patch && \
+#	hg import ../back-octave/oo-changesets/451-7ce2bbbc271a.hg.patch && \
+#	hg import ../back-octave/oo-changesets/452-ca1aed6dc73a.hg.patch
+
+### 11.3 (based on 9cd703bece3f) ###
 RUN cd octave && \
-	hg import ../back-octave/oo-changesets/450-814cb079e057.hg.patch && \
-	hg import ../back-octave/oo-changesets/451-7ce2bbbc271a.hg.patch && \
-	hg import ../back-octave/oo-changesets/452-ca1aed6dc73a.hg.patch
+	hg import ../back-octave/oo-changesets/460-ac291d92e680.hg.patch && \
+	hg import ../back-octave/oo-changesets/461-49b27b17d0c1.hg.patch && \
+	hg import ../back-octave/oo-changesets/462-052a9ce2feff.hg.patch && \
+	hg import ../back-octave/oo-changesets/463-51e3488029ea.hg.patch
 
 # Re-build with patches
 RUN cd octave/.build && make -j8

@@ -1,0 +1,373 @@
+# HG changeset patch
+# User Octave Online Team <webmaster@octave-online.net>
+# Date 1798488425 28800
+#      Mon Dec 28 12:07:05 2026 -0800
+# Branch stable
+# Node ID 49b27b17d0c1a1dd39c319daaf51d9f1500fbd25
+# Parent  ac291d92e680e25225dce322d662f3f49aaa55ec
+Fix merge conflicts between oo-9.3 and stable
+
+Conflicts:
+* configure.ac: Keep the new link dependencies, and add -ljson-c.
+* libgui/src/qt-interpreter-events.cc: Keep the stubs for the JSON link.
+* libinterp/corefcn/syscalls.cc: Remove fork again.  Keep the new _Exit.
+* libinterp/options.h: Add the JSON options, and renumber the list.
+* libinterp/usage.h: Add the JSON options.
+* test/Makefile.am: Keep the JSON test variables, and use --quiet.
+
+Tests that expected text that has changed in Octave:
+* scripts/help/__unimplemented__.m: The message names Octave Packages.
+* test/json-link/input.tst: The prompt of keyboard is "debug> ".
+* test/json-link/output.tst: Parse errors are called syntax errors.
+* test/json-link/workspace.tst: Strings are shown in quotes.
+
+🤖 Created using Claude Opus 5.6
+
+diff -r ac291d92e680 -r 49b27b17d0c1 configure.ac
+--- a/configure.ac	Mon Dec 28 11:27:06 2026 -0800
++++ b/configure.ac	Mon Dec 28 12:07:05 2026 -0800
+@@ -3252,19 +3252,9 @@
+ AC_SUBST(LIBOCTAVE_LINK_DEPS)
+ AC_SUBST(LIBOCTAVE_LINK_OPTS)
+ 
+-<<<<<<< working copy
+-LIBOCTINTERP_LINK_DEPS="$FT2_LIBS $HDF5_LIBS $MAGICK_LIBS $Z_LIBS $SPARSE_XLIBS $FFTW_XLIBS $OPENGL_LIBS $FONTCONFIG_LIBS $FREETYPE_LIBS $WAYLAND_CLIENT_LIBS $X11_LIBS $CARBON_LIBS $GL2PS_LIBS $JAVA_LIBS $LAPACK_LIBS $BLAS_LIBS"
++LIBOCTINTERP_LINK_DEPS="$FT2_LIBS $HDF5_LIBS $MAGICK_LIBS $Z_LIBS $SPARSE_XLIBS $FFTW_XLIBS $OPENGL_LIBS $FONTCONFIG_LIBS $FREETYPE_LIBS $WAYLAND_CLIENT_LIBS $X11_LIBS $CARBON_LIBS $GL2PS_LIBS $JAVA_LIBS $LAPACK_LIBS $BLAS_LIBS -ljson-c"
+ 
+ LIBOCTINTERP_LINK_OPTS="$FT2_LDFLAGS $HDF5_LDFLAGS $MAGICK_LDFLAGS $WAYLAND_CLIENT_LDFLAGS $Z_LDFLAGS $SPARSE_XLDFLAGS $FFTW_XLDFLAGS"
+-||||||| common ancestor
+-LIBOCTINTERP_LINK_DEPS="$FT2_LIBS $HDF5_LIBS $MAGICK_LIBS $Z_LIBS $SPARSE_XLIBS $FFTW_XLIBS $OPENGL_LIBS $FONTCONFIG_LIBS $FREETYPE_LIBS $X11_LIBS $CARBON_LIBS $GL2PS_LIBS $JAVA_LIBS $LAPACK_LIBS"
+-
+-LIBOCTINTERP_LINK_OPTS="$FT2_LDFLAGS $HDF5_LDFLAGS $MAGICK_LDFLAGS $Z_LDFLAGS $SPARSE_XLDFLAGS $FFTW_XLDFLAGS"
+-=======
+-LIBOCTINTERP_LINK_DEPS="$FT2_LIBS $HDF5_LIBS $MAGICK_LIBS $Z_LIBS $SPARSE_XLIBS $FFTW_XLIBS $OPENGL_LIBS $FONTCONFIG_LIBS $FREETYPE_LIBS $X11_LIBS $CARBON_LIBS $GL2PS_LIBS $JAVA_LIBS $LAPACK_LIBS -ljson-c"
+-
+-LIBOCTINTERP_LINK_OPTS="$FT2_LDFLAGS $HDF5_LDFLAGS $MAGICK_LDFLAGS $Z_LDFLAGS $SPARSE_XLDFLAGS $FFTW_XLDFLAGS"
+->>>>>>> merge rev
+ 
+ OCTAVE_LINK_DEPS=""
+ OCTAVE_LINK_OPTS=""
+diff -r ac291d92e680 -r 49b27b17d0c1 libgui/src/qt-interpreter-events.cc
+--- a/libgui/src/qt-interpreter-events.cc	Mon Dec 28 11:27:06 2026 -0800
++++ b/libgui/src/qt-interpreter-events.cc	Mon Dec 28 12:07:05 2026 -0800
+@@ -328,12 +328,6 @@
+   Q_EMIT edit_variable_signal (QString::fromStdString (expr), val);
+ }
+ 
+-<<<<<<< working copy
+-bool
+-qt_interpreter_events::confirm_shutdown ()
+-||||||| common ancestor
+-bool qt_interpreter_events::confirm_shutdown ()
+-=======
+ void qt_interpreter_events::show_static_plot (const std::string&, const std::string&)
+ {
+   return;
+@@ -349,8 +343,8 @@
+   return {};
+ }
+ 
+-bool qt_interpreter_events::confirm_shutdown ()
+->>>>>>> merge rev
++bool
++qt_interpreter_events::confirm_shutdown ()
+ {
+   QMutexLocker autolock (&m_mutex);
+ 
+@@ -670,17 +664,11 @@
+   Q_EMIT clear_history_signal ();
+ }
+ 
+-<<<<<<< working copy
+-void
+-qt_interpreter_events::pre_input_event ()
+-||||||| common ancestor
+-void qt_interpreter_events::pre_input_event ()
+-=======
+ void qt_interpreter_events::do_clear_screen ()
+ { }
+ 
+-void qt_interpreter_events::pre_input_event ()
+->>>>>>> merge rev
++void
++qt_interpreter_events::pre_input_event ()
+ { }
+ 
+ void
+diff -r ac291d92e680 -r 49b27b17d0c1 libinterp/corefcn/syscalls.cc
+--- a/libinterp/corefcn/syscalls.cc	Mon Dec 28 11:27:06 2026 -0800
++++ b/libinterp/corefcn/syscalls.cc	Mon Dec 28 12:07:05 2026 -0800
+@@ -487,45 +487,6 @@
+   return retval;
+ }
+ 
+-<<<<<<< working copy
+-DEFMETHODX ("fork", Ffork, interp, args, ,
+-            doc: /* -*- texinfo -*-
+-@deftypefn {} {[@var{pid}, @var{msg}] =} fork ()
+-Create a copy of the current process.
+-
+-Fork can return one of the following values:
+-
+-@table @asis
+-@item > 0
+-You are in the parent process.  The value returned from @code{fork} is the
+-process id of the child process.  You should probably arrange to wait for any
+-child processes to exit by using @code{waitpid}.
+-
+-@item 0
+-You are in the child process.  You can call @code{exec} to start another
+-process.  If that fails, you should probably call @code{_Exit} to terminate the
+-child.
+-
+-@item < 0
+-The call to @code{fork} failed for some reason.  You must take evasive action.
+-A system-dependent error message will be waiting in @var{msg}.
+-@end table
+-@seealso{exec, _Exit}
+-@end deftypefn */)
+-{
+-  if (args.length () != 0)
+-    print_usage ();
+-
+-  if (interp.at_top_level ())
+-    error ("fork: cannot be called from command line");
+-
+-  std::string msg;
+-
+-  pid_t pid = sys::fork (msg);
+-
+-  return ovl (pid, msg);
+-}
+-
+ DEFUNX ("_Exit", F_Exit, args, ,
+         doc: /* -*- texinfo -*-
+ @deftypefn  {} {} _Exit ()
+@@ -558,45 +519,6 @@
+   return ovl ();
+ }
+ 
+-||||||| common ancestor
+-DEFMETHODX ("fork", Ffork, interp, args, ,
+-            doc: /* -*- texinfo -*-
+-@deftypefn {} {[@var{pid}, @var{msg}] =} fork ()
+-Create a copy of the current process.
+-
+-Fork can return one of the following values:
+-
+-@table @asis
+-@item > 0
+-You are in the parent process.  The value returned from @code{fork} is the
+-process id of the child process.  You should probably arrange to wait for
+-any child processes to exit.
+-
+-@item 0
+-You are in the child process.  You can call @code{exec} to start another
+-process.  If that fails, you should probably call @code{exit}.
+-
+-@item < 0
+-The call to @code{fork} failed for some reason.  You must take evasive
+-action.  A system dependent error message will be waiting in @var{msg}.
+-@end table
+-@end deftypefn */)
+-{
+-  if (args.length () != 0)
+-    print_usage ();
+-
+-  if (interp.at_top_level ())
+-    error ("fork: cannot be called from command line");
+-
+-  std::string msg;
+-
+-  pid_t pid = sys::fork (msg);
+-
+-  return ovl (pid, msg);
+-}
+-
+-=======
+->>>>>>> merge rev
+ DEFUNX ("getpgrp", Fgetpgrp, args, ,
+         doc: /* -*- texinfo -*-
+ @deftypefn {} {pgid =} getpgrp ()
+diff -r ac291d92e680 -r 49b27b17d0c1 libinterp/options.h
+--- a/libinterp/options.h	Mon Dec 28 11:27:06 2026 -0800
++++ b/libinterp/options.h	Mon Dec 28 12:07:05 2026 -0800
+@@ -39,64 +39,24 @@
+ // fields in this structure.
+ #define BUILT_IN_DOCSTRINGS_FILE_OPTION 1
+ #define DOC_CACHE_FILE_OPTION 2
+-<<<<<<< working copy
+ #define EXEC_PATH_OPTION 3
+ #define EXPERIMENTAL_TERMINAL_WIDGET_OPTION 4
+ #define IMAGE_PATH_OPTION 5
+ #define INFO_FILE_OPTION 6
+ #define INFO_PROG_OPTION 7
+-#define LINE_EDITING_OPTION 8
+-#define NO_GUI_LIBS_OPTION 9
+-#define NO_INIT_USER_OPTION 10
+-#define NO_INIT_PATH_OPTION 11
+-#define NO_INIT_SITE_OPTION 12
+-#define NO_LINE_EDITING_OPTION 13
+-#define NO_STARTUP_TESTS_OPTION 14
+-#define PERSIST_OPTION 15
+-#define SERVER_OPTION 16
+-#define TEXI_MACROS_FILE_OPTION 17
+-#define TRADITIONAL_OPTION 18
+-||||||| common ancestor
+-#define EVAL_OPTION 3
+-#define EXEC_PATH_OPTION 4
+-#define EXPERIMENTAL_TERMINAL_WIDGET_OPTION 5
+-#define GUI_OPTION 6
+-#define IMAGE_PATH_OPTION 7
+-#define INFO_FILE_OPTION 8
+-#define INFO_PROG_OPTION 9
++#define JSON_SOCK_OPTION 8
++#define JSON_MAX_LEN_OPTION 9
+ #define LINE_EDITING_OPTION 10
+-#define NO_GUI_OPTION 11
+-#define NO_GUI_LIBS_OPTION 12
+-#define NO_INIT_FILE_OPTION 13
+-#define NO_INIT_PATH_OPTION 14
++#define NO_GUI_LIBS_OPTION 11
++#define NO_INIT_USER_OPTION 12
++#define NO_INIT_PATH_OPTION 13
++#define NO_INIT_SITE_OPTION 14
+ #define NO_LINE_EDITING_OPTION 15
+-#define NO_SITE_FILE_OPTION 16
++#define NO_STARTUP_TESTS_OPTION 16
+ #define PERSIST_OPTION 17
+ #define SERVER_OPTION 18
+ #define TEXI_MACROS_FILE_OPTION 19
+ #define TRADITIONAL_OPTION 20
+-=======
+-#define EVAL_OPTION 3
+-#define EXEC_PATH_OPTION 4
+-#define EXPERIMENTAL_TERMINAL_WIDGET_OPTION 5
+-#define GUI_OPTION 6
+-#define IMAGE_PATH_OPTION 7
+-#define INFO_FILE_OPTION 8
+-#define INFO_PROG_OPTION 9
+-#define JSON_SOCK_OPTION 10
+-#define JSON_MAX_LEN_OPTION 11
+-#define LINE_EDITING_OPTION 12
+-#define NO_GUI_OPTION 13
+-#define NO_GUI_LIBS_OPTION 14
+-#define NO_INIT_FILE_OPTION 15
+-#define NO_INIT_PATH_OPTION 16
+-#define NO_LINE_EDITING_OPTION 17
+-#define NO_SITE_FILE_OPTION 18
+-#define PERSIST_OPTION 19
+-#define SERVER_OPTION 20
+-#define TEXI_MACROS_FILE_OPTION 21
+-#define TRADITIONAL_OPTION 22
+->>>>>>> merge rev
+ struct octave_getopt_options long_opts[] =
+ {
+   // Alias for --traditional, not displayed in help
+diff -r ac291d92e680 -r 49b27b17d0c1 libinterp/usage.h
+--- a/libinterp/usage.h	Mon Dec 28 11:27:06 2026 -0800
++++ b/libinterp/usage.h	Mon Dec 28 12:07:05 2026 -0800
+@@ -36,33 +36,14 @@
+ 
+ // Usage message for terse output.
+ static const char *usage_string =
+-<<<<<<< working copy
+   "octave [-GHVWefghiqvx] [--echo-commands] [--eval CODE]\n\
+        [--experimental-terminal-widget] [--gui] [--help] [--interactive]\n\
+-       [--line-editing] [--no-gui] [--no-history] [--no-init-all]\n\
++       [--json-sock] [--json-max-len] [--line-editing] [--no-gui]\n\
++       [--no-history] [--no-init-all]\n\
+        [--no-init-path] [--no-init-site] [--no-init-user]\n\
+        [--no-line-editing] [--no-startup-tests] [--no-window-system]\n\
+        [--path path] [--persist] [--quiet] [--server] [--traditional]\n\
+        [--version] [file]";
+-||||||| common ancestor
+-  "octave [-HVWdfhiqvx] [--debug] [--doc-cache-file file] [--echo-commands]\n\
+-       [--eval CODE] [--exec-path path] [--experimental-terminal-widget]\n\
+-       [--gui] [--help] [--image-path path] [--info-file file]\n\
+-       [--info-program prog] [--interactive] [--line-editing] [--no-gui]\n\
+-       [--no-history] [--no-init-file] [--no-init-path] [--no-line-editing]\n\
+-       [--no-site-file] [--no-window-system] [--norc] [-p path]\n\
+-       [--path path] [--persist] [--server] [--silent] [--traditional]\n\
+-       [--verbose] [--version] [file]";
+-=======
+-  "octave [-HVWdfhiqvx] [--debug] [--doc-cache-file file] [--echo-commands]\n\
+-       [--eval CODE] [--exec-path path] [--experimental-terminal-widget]\n\
+-       [--gui] [--help] [--image-path path] [--info-file file]\n\
+-       [--info-program prog] [--interactive] [--json-sock] [--json-max-len] \n\
+-       [--line-editing] [--no-gui] [--no-history] [--no-init-file] \n\
+-       [--no-init-path] [--no-line-editing] [--no-site-file] \n\
+-       [--no-window-system] [--norc] [-p path] [--path path] [--persist] \n\
+-       [--server] [--silent] [--traditional] [--verbose] [--version] [file]";
+->>>>>>> merge rev
+ 
+ // Usage message for --help argument.
+ static void
+diff -r ac291d92e680 -r 49b27b17d0c1 scripts/help/__unimplemented__.m
+--- a/scripts/help/__unimplemented__.m	Mon Dec 28 11:27:06 2026 -0800
++++ b/scripts/help/__unimplemented__.m	Mon Dec 28 12:07:05 2026 -0800
+@@ -1373,7 +1373,7 @@
+ %!   delete (md);
+ %!   rmdir (td);
+ %! end_unwind_protect
+-%! assert (strfind (txt, "The 'tf' function belongs to the control package from Octave Forge"));
++%! assert (strfind (txt, "The 'tf' function belongs to the 'control' package indexed in Octave Packages"));
+ %! assert (strfind (txt, "which you have installed, but not loaded"));
+ %! assert (strfind (txt, "pkg load control"));
+ 
+diff -r ac291d92e680 -r 49b27b17d0c1 test/Makefile.am
+--- a/test/Makefile.am	Mon Dec 28 11:27:06 2026 -0800
++++ b/test/Makefile.am	Mon Dec 28 12:07:05 2026 -0800
+@@ -144,15 +144,9 @@
+ # run-octave (optional-prepare-commands)
+ 
+ define run-octave-tests
+-<<<<<<< working copy
+-  ( $(SHELL) ../run-octave $(RUN_OCTAVE_OPTIONS) --no-init-file --quiet  \
+-||||||| common ancestor
+-  ( $(SHELL) ../run-octave $(RUN_OCTAVE_OPTIONS) --no-init-file --silent \
+-=======
+   ( OCTAVE_JSON_TEST_PYTHON="$(PYTHON)" \
+     OCTAVE_JSON_TEST_EXECUTABLE="$(abs_top_builddir)/run-octave" \
+-    $(SHELL) ../run-octave $(RUN_OCTAVE_OPTIONS) --no-init-file --silent \
+->>>>>>> merge rev
++    $(SHELL) ../run-octave $(RUN_OCTAVE_OPTIONS) --no-init-file --quiet  \
+       --no-history -p $(abs_top_builddir)/test/mex \
+       $(abs_top_srcdir)/test/fntests.m $(abs_top_srcdir)/test "$(1)" ) && \
+   if $(AM_V_P); then \
+diff -r ac291d92e680 -r 49b27b17d0c1 test/json-link/input.tst
+--- a/test/json-link/input.tst	Mon Dec 28 11:27:06 2026 -0800
++++ b/test/json-link/input.tst	Mon Dec 28 12:07:05 2026 -0800
+@@ -28,7 +28,7 @@
+ %! h = oo_start ("timeout", 20);
+ %! unwind_protect
+ %!   h = oo_send (h, "cmd", "keyboard");
+-%!   [h, ev] = oo_expect_prompt (h, '^keyboard> $', 10);
++%!   [h, ev] = oo_expect_prompt (h, '^debug> $', 10);
+ %!   h = oo_send (h, "cmd", "dbcont");
+ %!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
+ %! unwind_protect_cleanup
+diff -r ac291d92e680 -r 49b27b17d0c1 test/json-link/output.tst
+--- a/test/json-link/output.tst	Mon Dec 28 11:27:06 2026 -0800
++++ b/test/json-link/output.tst	Mon Dec 28 12:07:05 2026 -0800
+@@ -50,7 +50,7 @@
+ %!   h = oo_clear_events (h);
+ %!   [h, ev] = oo_cmd (h, '1 + * 2');
+ %!   pl = oo_payload (oo_last_event (h, "display-exception"));
+-%!   assert (! isempty (strfind (pl.ee_str, "parse error")));
++%!   assert (! isempty (strfind (pl.ee_str, "syntax error")));
+ %!
+ %!   h = oo_clear_events (h);
+ %!   [h, ev] = oo_cmd (h, 'nonexistent_fn_xyz (1)');
+diff -r ac291d92e680 -r 49b27b17d0c1 test/json-link/workspace.tst
+--- a/test/json-link/workspace.tst	Mon Dec 28 11:27:06 2026 -0800
++++ b/test/json-link/workspace.tst	Mon Dec 28 12:07:05 2026 -0800
+@@ -13,7 +13,7 @@
+ %!   k = find (strcmp (syms, "s"));
+ %!   assert (strcmp (ws(k).class_name, "char"));
+ %!   assert (strcmp (ws(k).dimension, "1x2"));
+-%!   assert (strcmp (ws(k).value, "hi"));
++%!   assert (strcmp (ws(k).value, '"hi"'));
+ %!   k = find (strcmp (syms, "z"));
+ %!   assert (strcmp (ws(k).class_name, "double"));
+ %!   assert (logical (ws(k).complex_flag));

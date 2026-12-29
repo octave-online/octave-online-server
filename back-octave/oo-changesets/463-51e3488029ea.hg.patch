@@ -1,0 +1,264 @@
+# HG changeset patch
+# User Octave Online Team <webmaster@octave-online.net>
+# Date 1798489995 28800
+#      Mon Dec 28 12:33:15 2026 -0800
+# Branch stable
+# Node ID 51e3488029ea5ea9097928ad7f304638aca2d942
+# Parent  052a9ce2feff1a0e606051f3defab517499e78c0
+Send web options over the JSON link
+
+The "request-url" message gets a new field, "options", with the
+timeout, user agent, username, password and header fields given to
+urlread, urlwrite, webread and webwrite.  They were ignored before.
+The server decides which ones to allow.
+
+🤖 Created using Claude Opus 5.6
+
+diff -r 052a9ce2feff -r 51e3488029ea libgui/src/qt-interpreter-events.cc
+--- a/libgui/src/qt-interpreter-events.cc	Mon Dec 28 12:12:47 2026 -0800
++++ b/libgui/src/qt-interpreter-events.cc	Mon Dec 28 12:33:15 2026 -0800
+@@ -338,7 +338,7 @@
+   return {};
+ }
+ 
+-std::string qt_interpreter_events::request_url (const std::string&, const std::list<std::string>&, const std::string&, bool&)
++std::string qt_interpreter_events::request_url (const std::string&, const std::list<std::string>&, const std::string&, const weboptions *, bool&)
+ {
+   return {};
+ }
+diff -r 052a9ce2feff -r 51e3488029ea libgui/src/qt-interpreter-events.h
+--- a/libgui/src/qt-interpreter-events.h	Mon Dec 28 12:12:47 2026 -0800
++++ b/libgui/src/qt-interpreter-events.h	Mon Dec 28 12:33:15 2026 -0800
+@@ -137,7 +137,7 @@
+ 
+   std::string request_input (const std::string&);
+ 
+-  std::string request_url (const std::string& url, const std::list<std::string>& param, const std::string& action, bool& success);
++  std::string request_url (const std::string& url, const std::list<std::string>& param, const std::string& action, const weboptions *options, bool& success);
+ 
+   bool confirm_shutdown ();
+ 
+diff -r 052a9ce2feff -r 51e3488029ea libinterp/corefcn/event-manager-url.cc
+--- a/libinterp/corefcn/event-manager-url.cc	Mon Dec 28 12:12:47 2026 -0800
++++ b/libinterp/corefcn/event-manager-url.cc	Mon Dec 28 12:33:15 2026 -0800
+@@ -16,9 +16,9 @@
+   return evmgr.request_input_enabled();
+ }
+ 
+-std::string __event_manager_request_url__(const std::string& url, const std::list<std::string>& param, const std::string& action, bool& success) {
++std::string __event_manager_request_url__(const std::string& url, const std::list<std::string>& param, const std::string& action, const weboptions *options, bool& success) {
+   event_manager& evmgr = __get_event_manager__ ();
+-  return evmgr.request_url(url, param, action, success);
++  return evmgr.request_url(url, param, action, options, success);
+ }
+ 
+ class link_transfer : public base_url_transfer
+@@ -56,7 +56,15 @@
+     perform_action (param, action);
+   }
+ 
++  void set_weboptions (const struct weboptions& options) {
++    m_options = options;
++    m_have_options = true;
++  }
++
+ private:
++  struct weboptions m_options;
++  bool m_have_options = false;
++
+   void perform_action(const Array<std::string>& param, const std::string& action) {
+     std::string url = m_host_or_url;
+ 
+@@ -69,7 +77,7 @@
+ 
+     if (__event_manager_request_input_enabled__()) {
+       bool success;
+-      std::string result = __event_manager_request_url__(url, paramList, action, success);
++      std::string result = __event_manager_request_url__(url, paramList, action, m_have_options ? &m_options : nullptr, success);
+       if (success) {
+         process_success(result);
+       } else {
+diff -r 052a9ce2feff -r 51e3488029ea libinterp/corefcn/event-manager.h
+--- a/libinterp/corefcn/event-manager.h	Mon Dec 28 12:12:47 2026 -0800
++++ b/libinterp/corefcn/event-manager.h	Mon Dec 28 12:33:15 2026 -0800
+@@ -49,6 +49,7 @@
+ 
+ class execution_exception;
+ class symbol_info_list;
++struct weboptions;
+ 
+ enum plot_destination_t {
+   TERMINAL_ONLY = 0,
+@@ -187,7 +188,8 @@
+   {
+     return "";
+   }
+-  virtual std::string request_url (const std::string& /*url*/, const std::list<std::string>& /*param*/, const std::string& /*action*/, bool& /*success*/) {
++  // OPTIONS is null if the caller did not set any.
++  virtual std::string request_url (const std::string& /*url*/, const std::list<std::string>& /*param*/, const std::string& /*action*/, const weboptions * /*options*/, bool& /*success*/) {
+     return "";
+   }
+ 
+@@ -782,10 +784,10 @@
+       : std::string ();
+   }
+ 
+-  std::string request_url (const std::string& url, const std::list<std::string>& param, const std::string& action, bool& success)
++  std::string request_url (const std::string& url, const std::list<std::string>& param, const std::string& action, const weboptions *options, bool& success)
+   {
+     return request_input_enabled ()
+-      ? m_instance->request_url (url, param, action, success)
++      ? m_instance->request_url (url, param, action, options, success)
+       : std::string ();
+   }
+ 
+diff -r 052a9ce2feff -r 51e3488029ea libinterp/corefcn/octave-json-link.cc
+--- a/libinterp/corefcn/octave-json-link.cc	Mon Dec 28 12:12:47 2026 -0800
++++ b/libinterp/corefcn/octave-json-link.cc	Mon Dec 28 12:33:15 2026 -0800
+@@ -24,11 +24,14 @@
+ #include <config.h>
+ #endif
+ 
++#include <algorithm>
+ #include <iostream>
++#include <limits>
+ #include "octave-json-link.h"
+ #include "cmd-edit.h"
+ #include "json-main.h"
+ #include "json-util.h"
++#include "url-transfer.h"
+ 
+ namespace octave {
+ 
+@@ -53,13 +56,34 @@
+ 	return value;
+ }
+ 
+-std::string octave_json_link::request_url(const std::string& url, const std::list<std::string>& param, const std::string& action, bool& success) {
++static JSON_OBJECT_T from_weboptions(const weboptions& options) {
++	// Only the options that curl_transfer uses.  The server decides what is allowed.
++	int timeout_ms = std::min<long>(options.Timeout, std::numeric_limits<int>::max());
++	std::string user_agent = options.UserAgent;
++	std::string username = options.Username;
++	std::string password = options.Password;
++	std::list<std::string> header_fields;
++	for (octave_idx_type i = 0; i < options.HeaderFields.numel(); i++)
++		header_fields.push_back(options.HeaderFields(i));
++
++	JSON_MAP_T m;
++	JSON_MAP_SET(m, timeout_ms, int);
++	JSON_MAP_SET(m, user_agent, string);
++	JSON_MAP_SET(m, username, string);
++	JSON_MAP_SET(m, password, string);
++	JSON_MAP_SET(m, header_fields, string_list);
++	return json_util::from_map(m);
++}
++
++std::string octave_json_link::request_url(const std::string& url, const std::list<std::string>& param, const std::string& action, const weboptions *options, bool& success) {
+ 	// Triggered on urlread/urlwrite
+ 
+ 	JSON_MAP_T m;
+ 	JSON_MAP_SET(m, url, string);
+ 	JSON_MAP_SET(m, param, string_list);
+ 	JSON_MAP_SET(m, action, string);
++	if (options)
++		m["options"] = from_weboptions(*options);
+ 
+ 	_publish_message("request-url", json_util::from_map(m));
+ 	std::pair<bool, std::string> result = request_url_queue.dequeue();
+diff -r 052a9ce2feff -r 51e3488029ea libinterp/corefcn/octave-json-link.h
+--- a/libinterp/corefcn/octave-json-link.h	Mon Dec 28 12:12:47 2026 -0800
++++ b/libinterp/corefcn/octave-json-link.h	Mon Dec 28 12:33:15 2026 -0800
+@@ -125,7 +125,7 @@
+ 
+   std::string request_input (const std::string& prompt) override;
+ 
+-  std::string request_url (const std::string& url, const std::list<std::string>& param, const std::string& action, bool& success) override;
++  std::string request_url (const std::string& url, const std::list<std::string>& param, const std::string& action, const weboptions *options, bool& success) override;
+ 
+   void show_static_plot (const std::string& term, const std::string& content) override;
+ 
+diff -r 052a9ce2feff -r 51e3488029ea test/json-link/README.md
+--- a/test/json-link/README.md	Mon Dec 28 12:12:47 2026 -0800
++++ b/test/json-link/README.md	Mon Dec 28 12:33:15 2026 -0800
+@@ -120,7 +120,7 @@
+ | `workspace.tst` | `set-workspace` entries (`symbol`, `class_name`, `dimension`, `value`, `complex_flag`) for double, char, complex, matrix, cell and struct values; `clear` removes the entry; a char value that is not valid UTF-8 still produces a readable message. |
+ | `output.tst` | `display-warning` fields (`id`, `message`, `formatted`); suppressing a warning by id; the `called from` backtrace on stderr for a warning raised inside a function; `display-exception` for plain errors, errors inside functions (with backtrace), parse errors and undefined functions; `clc` sends `clear-screen`; `doc` sends `show-doc`; `cd` sends `change-directory`. |
+ | `plot.tst` | `GNUTERM=svg` and plot destination 1; `show-static-plot` with `term = "svg"`, SVG content, and a `command_number` matching the prompt; multiple figures; `imagesc` with embedded PNG data; a small `--json-max-len` produces `message-too-long` and no plot. |
+-| `url.tst` | `urlread` GET and POST (`url`, a flat `param` list, `action`); `urlwrite` writes binary bytes exactly; a `[false, msg]` answer raises an error, or with three outputs returns the message instead; an invalid base64 answer reports `failed decoding base64`; `webread` and `webwrite` send the expected `action`. |
++| `url.tst` | `urlread` GET and POST (`url`, a flat `param` list, `action`); `urlwrite` writes binary bytes exactly; a `[false, msg]` answer raises an error, or with three outputs returns the message instead; an invalid base64 answer reports `failed decoding base64`; `webread` and `webwrite` send the expected `action`; timeout, user agent, credentials and header fields are sent in `options`. |
+ | `dialogs.tst` | `questdlg`, `inputdlg` and `listdlg` with the server's fixed answers; `edit` of an existing `.m` file sends `edit-file` with the full path; `edit` of a new `.m` file sends `prompt-new-edit-file`, creates the file, then sends `edit-file`. |
+ 
+ Single-process checks are in-file `%!` tests rather than tests here:
+diff -r 052a9ce2feff -r 51e3488029ea test/json-link/url.tst
+--- a/test/json-link/url.tst	Mon Dec 28 12:12:47 2026 -0800
++++ b/test/json-link/url.tst	Mon Dec 28 12:33:15 2026 -0800
+@@ -98,3 +98,68 @@
+ %! unwind_protect_cleanup
+ %!   oo_stop (h);
+ %! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   answer = {true, oo_b64encode(uint8 ("ok"))};
++%!
++%!   ## The defaults of urlread
++%!   h = oo_send (h, "cmd", 's = urlread ("http://example.com/o");');
++%!   [h, ev] = oo_expect (h, "request-url", 10);
++%!   opts = oo_payload (ev).options;
++%!   assert (opts.timeout_ms, 5000);
++%!   assert (isempty (opts.user_agent));
++%!   assert (isempty (opts.username));
++%!   assert (isempty (opts.password));
++%!   assert (isempty (opts.header_fields));
++%!   h = oo_send (h, "request-url-answer", answer);
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%!
++%!   h = oo_clear_events (h);
++%!   h = oo_send (h, "cmd", 's = urlread ("http://example.com/o", "Get", {"a", "1"}, "Timeout", 2.5, "UserAgent", "agent", "Username", "me", "Password", "secret");');
++%!   [h, ev] = oo_expect (h, "request-url", 10);
++%!   pl = oo_payload (ev);
++%!   assert (pl.action, "get");
++%!   assert (pl.param, {"a"; "1"});
++%!   assert (pl.options.timeout_ms, 2500);
++%!   assert (pl.options.user_agent, "agent");
++%!   assert (pl.options.username, "me");
++%!   assert (pl.options.password, "secret");
++%!   h = oo_send (h, "request-url-answer", answer);
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%!
++%!   h = oo_clear_events (h);
++%!   h = oo_send (h, "cmd", 'urlwrite ("http://example.com/o", "out.txt", "Timeout", 1);');
++%!   [h, ev] = oo_expect (h, "request-url", 10);
++%!   assert (oo_payload (ev).options.timeout_ms, 1000);
++%!   h = oo_send (h, "request-url-answer", answer);
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   answer = {true, oo_b64encode(uint8 ("ok"))};
++%!   h = oo_send (h, "cmd", 's = webread ("http://example.com/o", weboptions ("HeaderFields", {"X-One", "1"; "X-Two", "2"}, "Username", "me", "Password", "secret", "Timeout", 3));');
++%!   [h, ev] = oo_expect (h, "request-url", 10);
++%!   opts = oo_payload (ev).options;
++%!   assert (opts.header_fields, {"X-One"; "1"; "X-Two"; "2"});
++%!   assert (opts.username, "me");
++%!   assert (opts.password, "secret");
++%!   assert (opts.timeout_ms, 3000);
++%!   assert (! isempty (strfind (opts.user_agent, "Octave")));
++%!   h = oo_send (h, "request-url-answer", answer);
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%!
++%!   h = oo_clear_events (h);
++%!   h = oo_send (h, "cmd", 's = webwrite ("http://example.com/o", "a", "1", weboptions ("RequestMethod", "put"));');
++%!   [h, ev] = oo_expect (h, "request-url", 10);
++%!   assert (oo_payload (ev).action, "put");
++%!   h = oo_send (h, "request-url-answer", answer);
++%!   [h, ev] = oo_expect_prompt (h, '^octave:\d+>\s*$', 10);
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
