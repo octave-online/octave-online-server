@@ -1,33 +1,34 @@
 # HG changeset patch
 # User Octave Online Team <webmaster@octave-online.net>
-# Date 1798571617 28800
-#      Tue Dec 29 11:13:37 2026 -0800
+# Date 1798576736 28800
+#      Tue Dec 29 12:38:56 2026 -0800
 # Branch stable
-# Node ID d1d27ac137c9fe175ff5277b0299cb0639aa5ccf
+# Node ID 1a3fe5e7aec0736a8bf56ff5005358f68fb7529e
 # Parent  70e7101aeed45bb83cedba774ed08bea7c694c23
 Don't allocate memory for empty delimiter lists
 
 Every expression in the parse tree has a delimiter list, and most are empty.
 An empty std::deque allocates 432 bytes here, an empty std::vector none.
 
-Impact on octave-cli 11.3 (aarch64):
+Impact, measured with octave-cli on aarch64, on the stable branch at
+9cd703bece3f (11.3.1 development version):
 
 * Memory: the private memory after startup, without packages, decreases from
 17.2 MB to 12.3 MB.
-* Performance: parsing the files in scripts/ is 9% faster, and running the
-tests in scripts/strings and scripts/set is 4% faster.  A loop with 5,000
-statements in its body is 9% faster, and one with 20,000 is 30% faster,
-probably because more of the parse tree fits in the CPU cache.  There is no
-clear difference for up to 1,000 statements.
+* Performance: parsing the 680 files in scripts/*/*.m takes 9% less time, and
+running the tests in scripts/strings and scripts/set takes 4% less.  A loop
+with 5,000 statements in its body takes 9% less time, and one with 20,000
+takes 30% less, probably because more of the parse tree fits in the CPU
+cache.  There is no clear difference for up to 1,000 statements.
 
 * pt-delimiter-list.h (tree_delimiter_list): Use std::vector as the
 container of the stack.
 
 🤖 Created using Claude Opus 5.6
 
-diff -r 70e7101aeed4 -r d1d27ac137c9 libinterp/parse-tree/pt-delimiter-list.h
+diff -r 70e7101aeed4 -r 1a3fe5e7aec0 libinterp/parse-tree/pt-delimiter-list.h
 --- a/libinterp/parse-tree/pt-delimiter-list.h	Mon Dec 28 16:42:31 2026 -0800
-+++ b/libinterp/parse-tree/pt-delimiter-list.h	Tue Dec 29 11:13:37 2026 -0800
++++ b/libinterp/parse-tree/pt-delimiter-list.h	Tue Dec 29 12:38:56 2026 -0800
 @@ -29,6 +29,7 @@
  #include "octave-config.h"
  
