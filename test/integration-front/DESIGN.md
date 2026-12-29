@@ -48,6 +48,7 @@ Each of these prevents a flaky or misleading test.
 **Isolation**
 
 - Each test file has its own servers, ports and temporary directory.  `node --test` runs files in parallel, so never hard-code a port or a path.
+- Get every server's port from `getFreePort()`, not by listening on port 0 and closing.  A server starts seconds after its port is chosen, and the system often gives a closed port out again, so front failed with `EADDRINUSE`.
 - Tests in one file run in order and share a stack.  Start each with a new session, give each user a unique name, because accounts and files last as long as the stack, and don't rely on an earlier test.
 - Every server process gets `OO_CONFIG_PATH`.  Without it, a developer's `config.hjson` would leak into the tests.
 - Everything on disk is in `<os.tmpdir()>/oo-integration-front-XXXXXX/`, removed when the stack stops.
@@ -90,7 +91,7 @@ Each of these prevents a flaky or misleading test.
 | MongoDB itself, not a compatible server | DocumentDB and FerretDB are separate implementations on PostgreSQL, not forks as Valkey is, so a test could pass where MongoDB fails.  Ubuntu's DocumentDB package also lacks the gateway that clients connect to (December 2026). | Swap one in, unless production does |
 | `mongod` runs through our own `Proc`, not `MongoMemoryServer` | One way to log, detect crashes and clean up | |
 | Startup waits for `i18next initialized`, not only `/ping` | `/` can return 500 before translations load | Drop the log wait |
-| Redis startup waits for its log, not only `PING` | Another stack's Redis may have taken the port and would answer | Replace with a `PING` loop |
+| Redis startup waits for its log, not only `PING` | Another server may have taken the port and would answer | Replace with a `PING` loop |
 | `expiry`, `idle`, `limits` and `restart` are separate files | They kill servers or use short times, which would make other tests flaky | Merge them, or shorten times elsewhere |
 | `expiry.test.ts` kills back-master with `SIGKILL` | On `SIGTERM` it says goodbye ("Server Maintenance"), so nothing expires | Use `stop()` |
 | The disconnect test allows 5 s | Well under `redis.expire.timeout` (16 s), so expiry can't pass it | Raise the deadline near 16 s |
