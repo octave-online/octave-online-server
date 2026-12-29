@@ -307,7 +307,7 @@ class FilesController extends EventEmitter {
 				this.workingUtil.getFileInfo(filename, (err, fileInfo) => {
 					if (err) return this._log.warn("read-and-open-file:", err);
 					if (!fileInfo) return this._log.debug("Not opening a file that is not listed:", filename);
-					// Older clients use only "file".  Keep it as Octave sent it: they can overwrite a new file if they get its absolute path.
+					// Older clients use only "file". They open the file and also overwrite its contents if it is a new/unknown file.
 					this._sendMessage("edit-file", Object.assign({ file }, fileInfo));
 				});
 				break;

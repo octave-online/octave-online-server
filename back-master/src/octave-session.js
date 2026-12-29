@@ -745,7 +745,7 @@ class OctaveSession extends OnlineOffline {
 		// Octave sends a path that is absolute or relative to its working directory.  The file manager and the client need one relative to the user's home directory.
 		const home = this._getOctaveHome();
 		const pathname = path.resolve(this._octaveCwd || home, file);
-		if (!pathname.startsWith(home + path.sep)) return this._log.debug("Edited file is not in the home directory:", pathname);
+		if (!pathname.startsWith(home + path.sep)) return this._log.warn("Edited file is not in the home directory:", pathname);
 		this._sendMessageToFiles("read-and-open-file", { file, filename: path.relative(home, pathname) });
 	}
 
