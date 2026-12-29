@@ -736,7 +736,7 @@ class OctaveSession extends OnlineOffline {
 	// Octave expects the file names, the folder with a slash at the end, and the number of the file type filter.  An empty name means that the user cancelled.
 	_getFileDialogAnswer({ multimode, filename, pathname }) {
 		// "create" is uiputfile, which "edit" uses to confirm the name of a new file.  Accept the suggested name.
-		if (multimode === "create" && filename) return [filename, pathname.replace(/\/*$/, "/"), "1"];
+		if (multimode === "create" && filename) return [filename, path.join(pathname, "/"), "1"];
 		return ["", "", "0"];
 	}
 }
