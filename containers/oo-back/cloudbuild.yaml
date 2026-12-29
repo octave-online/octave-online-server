@@ -71,6 +71,10 @@ steps:
       echo 'module.exports = require("../shared/gcp/reboot_or_remove_self.js")' > entrypoint/exit.js
       [[ $? == 0 ]] || exit $?;  # exit if failure
 
+      # Save the commit, which users can read with getenv("OO_VERSION")
+      echo "$COMMIT_SHA" > VERSION
+      [[ $? == 0 ]] || exit $?;  # exit if failure
+
       # Create tar.gz package
       tar zcf /tmp/$_OUTPUT_FILENAME . &&
       mv /tmp/$_OUTPUT_FILENAME . &&
