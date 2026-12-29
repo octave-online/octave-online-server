@@ -27,6 +27,7 @@
 //   x = 5       x       disp(5)       disp("text")       disp(repmat("x", 1, 50000))
 //   error("message")       pause(0.5)       while true; end       clc       plot(1:3)       exit
 //   dlmwrite("file", 5)       printf("%s", fileread("file"))
+//   disp(uigetfile())       disp(uigetdir())       disp(uiputfile("name"))
 //   disp(urlread("url"))       disp(urlread("url", "get", {"name", "value"}))
 //   for i = 1:3 ... end, on separate lines       name, which runs name.m       % comments
 
@@ -48,6 +49,7 @@ let block: string[]|null = null;
 let onInput: (() => void)|null = null;
 let onShutdownAnswer: (() => void)|null = null;
 let onInterrupt: (() => void)|null = null;
+let onFileDialogAnswer: ((answer: string[]) => void)|null = null;
 let onUrlAnswer: ((answer: [boolean, string]) => void)|null = null;
 
 function send(name: string, data: unknown): void {
@@ -103,6 +105,14 @@ function readFile(filename: string): string {
 	}
 }
 
+async function fileDialog(multimode: string, filename: string): Promise<string> {
+	send("file-dialog", { filename, filter: [["*", "All Files"]], multimode, pathname: process.cwd(), title: "" });
+	const answer = await new Promise<string[]>((resolve) => onFileDialogAnswer = resolve);
+	onFileDialogAnswer = null;
+	if (!answer.length) throw new OctaveError("element number 1 undefined in return list");
+	return answer[0] || "0";
+}
+
 // back-master makes the request, because Octave has no network access.
 async function readUrl(url: string, action: string, param: string[]): Promise<string> {
 	send("request-url", { action, param, url });
@@ -154,6 +164,12 @@ async function run(line: string): Promise<void> {
 		send("out", readFile(m[1]));
 	} else if (/^plot\(.*\)$/.test(statement)) {
 		send("show-static-plot", { command_number: lineNumber, content: "<svg>plot</svg>" });
+	} else if (/^disp\(uigetfile\(\)\)$/.test(statement)) {
+		send("out", await fileDialog("off", "") + "\n");
+	} else if (/^disp\(uigetdir\(\)\)$/.test(statement)) {
+		send("out", await fileDialog("dir", "") + "\n");
+	} else if ((m = /^disp\(uiputfile\("([^"]*)"\)\)$/.exec(statement))) {
+		send("out", await fileDialog("create", m[1]) + "\n");
 	} else if ((m = /^disp\(urlread\("([^"]*)"(?:, "(get)", \{(.*)\})?\)\)$/.exec(statement))) {
 		send("out", await readUrl(m[1], m[2] || "", JSON.parse(`[${m[3] || ""}]`)) + "\n");
 	} else if (variables.has(statement)) {
@@ -222,6 +238,8 @@ new JSONStreamSafe(process.stdin).on("data", ([name, data]: [string, any]) => {
 		if (onInput) onInput();
 	} else if (name === "confirm-shutdown-answer") {
 		if (data && onShutdownAnswer) onShutdownAnswer();
+	} else if (name === "file-dialog-answer") {
+		if (onFileDialogAnswer) onFileDialogAnswer(data);
 	} else if (name === "request-url-answer") {
 		if (onUrlAnswer) onUrlAnswer(data);
 	}

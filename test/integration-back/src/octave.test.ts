@@ -76,6 +76,19 @@ test("a plot has the form that front passes on", async (stack) => {
 	await client.waitForPrompt(2);
 });
 
+test("file dialogs are cancelled, except that a suggested name is accepted", async (stack) => {
+	const { client } = await stack.session();
+	const dialogs = [["uigetfile()", "0\n"], ["uigetdir()", "0\n"], ["uiputfile(\"data.mat\")", "data.mat\n"]];
+	let expected = "";
+	for (const [index, [dialog, output]] of dialogs.entries()) {
+		client.command(`disp(${dialog})`);
+		await client.waitForPrompt(index + 2);
+		expected += output;
+		assert.strictEqual(client.output("stdout"), expected, dialog);
+	}
+	assert.strictEqual(client.output("stderr"), "");
+});
+
 test("clc clears the screen", async (stack) => {
 	const { client } = await stack.session();
 	client.command("clc");
