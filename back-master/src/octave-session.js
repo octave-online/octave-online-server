@@ -66,7 +66,14 @@ class OctaveSession extends OnlineOffline {
 		this._octaveCwd = "";
 
 		this._redisQueue = new RedisQueue(sessCode);
-		this._redisQueue.on("message", this.sendMessage.bind(this));
+		this._redisQueue.on("message", (name, content) => {
+			// An exception here would end the process, and with it everyone's sessions.
+			try {
+				this.sendMessage(name, content || {});
+			} catch(err) {
+				this._log.error("Could not handle message:", name, err);
+			}
+		});
 
 		this._throttleCounter = 0;
 		this._throttleTime = process.hrtime();
