@@ -1,6 +1,7 @@
 ## Java in the installed Octave, under the address space limit that the back
 ## server puts on sessions.  run-octave uses the java.opts of the build tree,
 ## so these tests start the installed executable with a clean environment.
+## MALLOC_ARENA_MAX has the value that back-master/src/session-impl.js sets.
 ##
 ## The site octaverc turns Java off.  A user can turn it on by clearing
 ## OCTAVE_JAVA_DIR before the first Java call, as run_with_java does.
@@ -14,6 +15,7 @@
 %!  assert (! isempty (limit), "OO_ADDRESS_SPACE is not set");
 %!  cmd = sprintf (["env -i HOME=/root PATH=/usr/local/bin:/usr/bin:/bin " ...
 %!                  "LANG=C.UTF-8 LD_LIBRARY_PATH=/usr/local/lib " ...
+%!                  "MALLOC_ARENA_MAX=2 " ...
 %!                  "prlimit --as=%s %s --no-init-file --silent " ...
 %!                  "--eval '%s' 2>&1"],
 %!                 limit, getenv ("OO_OCTAVE"), code);
