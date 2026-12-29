@@ -62,7 +62,6 @@ pkg load linear-algebra;
 pkg load miscellaneous;
 pkg load mvn;
 pkg load signal;
-pkg load statistics;
 pkg load struct;
 pkg load symbolic;
 pkg load video;
@@ -81,8 +80,12 @@ pkg load video;
 % pkg load ltfat;
 % pkg load matgeom;
 % pkg load nan;
+% pkg load statistics;
 % pkg load tablicious;
 % pkg load tsa;
+
+% Packages not auto-loaded because only an on-demand package needs them:
+% pkg load datatypes;
 
 % Packages not auto-loaded because they are too new:
 % pkg load piqp;
