@@ -676,6 +676,8 @@ class OctaveSession extends OnlineOffline {
 		// Special post-processing of a few more events here
 		switch (name) {
 			case "request-input":
+				// The prompt can already be on its way when the output is paused.  Resume before ending the countdown, which resuming starts.
+				this._continueIfPaused();
 				this._endCountdown();
 				this.resetTimeout();
 				this._resetPayload();
