@@ -1,13 +1,14 @@
 # HG changeset patch
 # User Octave Online Team <webmaster@octave-online.net>
-# Date 1798571584 28800
-#      Tue Dec 29 11:13:04 2026 -0800
+# Date 1798571617 28800
+#      Tue Dec 29 11:13:37 2026 -0800
 # Branch stable
-# Node ID 7d1543d65196a218d3d609d17450f078440355de
-# Parent  55402c37f63f4c0bcb035c8461d5f4669f4ead6e
+# Node ID 2bd207b7f90bc62bdebb0fe11b1a173c9c68e54b
+# Parent  d1d27ac137c9fe175ff5277b0299cb0639aa5ccf
 Store superclass info of tokens through a pointer
 
-It is rarely used, but it determined the size of every token.
+It is rarely used, but it determined the size of every token.  This reduces
+the size of a token from 184 to 152 bytes.
 
 Impact on octave-cli 11.3 (aarch64), in addition to the previous change:
 
@@ -22,9 +23,9 @@ clear improvement for up to 5,000 statements or for parsing.
 
 🤖 Created using Claude Opus 5.6
 
-diff -r 55402c37f63f -r 7d1543d65196 libinterp/parse-tree/token.h
---- a/libinterp/parse-tree/token.h	Tue Dec 29 11:13:04 2026 -0800
-+++ b/libinterp/parse-tree/token.h	Tue Dec 29 11:13:04 2026 -0800
+diff -r d1d27ac137c9 -r 2bd207b7f90b libinterp/parse-tree/token.h
+--- a/libinterp/parse-tree/token.h	Tue Dec 29 11:13:37 2026 -0800
++++ b/libinterp/parse-tree/token.h	Tue Dec 29 11:13:37 2026 -0800
 @@ -28,6 +28,7 @@
  
  #include "octave-config.h"

@@ -1,15 +1,15 @@
 # HG changeset patch
 # User Octave Online Team <webmaster@octave-online.net>
-# Date 1798571585 28800
-#      Tue Dec 29 11:13:05 2026 -0800
+# Date 1798571617 28800
+#      Tue Dec 29 11:13:37 2026 -0800
 # Branch stable
-# Node ID 9ed276811b26124913c9acca81f7787a724f755e
-# Parent  7d1543d65196a218d3d609d17450f078440355de
+# Node ID 302b5535692f16404779d2516cc8b5bbf044f9ec
+# Parent  2bd207b7f90bc62bdebb0fe11b1a173c9c68e54b
 Only allocate the text and comments of tokens that have them
 
 Since Octave 10, parse tree elements keep their tokens.  After startup, there
 are about 20,000 tokens, and only 5% of them have an original text or
-comments.
+comments.  This reduces the size of a token from 152 to 88 bytes.
 
 Impact on octave-cli 11.3 (aarch64), in addition to the previous changes:
 
@@ -27,9 +27,9 @@ m_leading_comments, and m_trailing_comments.
 
 🤖 Created using Claude Opus 5.6
 
-diff -r 7d1543d65196 -r 9ed276811b26 libinterp/parse-tree/token.h
---- a/libinterp/parse-tree/token.h	Tue Dec 29 11:13:04 2026 -0800
-+++ b/libinterp/parse-tree/token.h	Tue Dec 29 11:13:05 2026 -0800
+diff -r 2bd207b7f90b -r 302b5535692f libinterp/parse-tree/token.h
+--- a/libinterp/parse-tree/token.h	Tue Dec 29 11:13:37 2026 -0800
++++ b/libinterp/parse-tree/token.h	Tue Dec 29 11:13:37 2026 -0800
 @@ -79,31 +79,31 @@
    { }
  

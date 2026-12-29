@@ -1,14 +1,14 @@
 # HG changeset patch
 # User Octave Online Team <webmaster@octave-online.net>
-# Date 1798571584 28800
-#      Tue Dec 29 11:13:04 2026 -0800
+# Date 1798571617 28800
+#      Tue Dec 29 11:13:37 2026 -0800
 # Branch stable
-# Node ID 55402c37f63f4c0bcb035c8461d5f4669f4ead6e
+# Node ID d1d27ac137c9fe175ff5277b0299cb0639aa5ccf
 # Parent  70e7101aeed45bb83cedba774ed08bea7c694c23
 Don't allocate memory for empty delimiter lists
 
 Every expression in the parse tree has a delimiter list, and most are empty.
-An empty std::deque allocates more than 500 bytes, an empty std::vector none.
+An empty std::deque allocates 432 bytes here, an empty std::vector none.
 
 Impact on octave-cli 11.3 (aarch64):
 
@@ -25,9 +25,9 @@ container of the stack.
 
 🤖 Created using Claude Opus 5.6
 
-diff -r 70e7101aeed4 -r 55402c37f63f libinterp/parse-tree/pt-delimiter-list.h
+diff -r 70e7101aeed4 -r d1d27ac137c9 libinterp/parse-tree/pt-delimiter-list.h
 --- a/libinterp/parse-tree/pt-delimiter-list.h	Mon Dec 28 16:42:31 2026 -0800
-+++ b/libinterp/parse-tree/pt-delimiter-list.h	Tue Dec 29 11:13:04 2026 -0800
++++ b/libinterp/parse-tree/pt-delimiter-list.h	Tue Dec 29 11:13:37 2026 -0800
 @@ -29,6 +29,7 @@
  #include "octave-config.h"
  
