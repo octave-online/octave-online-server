@@ -49,7 +49,9 @@ let block: string[]|null = null;
 let onInput: (() => void)|null = null;
 let onShutdownAnswer: (() => void)|null = null;
 let onInterrupt: (() => void)|null = null;
-let onUrlAnswer: ((answer: [boolean, string]) => void)|null = null;
+let onUrlAnswer: (() => void)|null = null;
+// Like Octave, keeps an answer that nothing is waiting for, and uses it for the next request
+const urlAnswers: [boolean, string][] = [];
 
 function send(name: string, data: unknown): void {
 	process.stdout.write(JSON.stringify([name, data]));
@@ -107,8 +109,9 @@ function readFile(filename: string): string {
 // back-master makes the request, because Octave has no network access.
 async function requestUrl(caller: string, url: string, action: string, param: string[]): Promise<string> {
 	send("request-url", { action, param, url });
-	const [success, result] = await new Promise<[boolean, string]>((resolve) => onUrlAnswer = resolve);
+	if (!urlAnswers.length) await new Promise<void>((resolve) => onUrlAnswer = resolve);
 	onUrlAnswer = null;
+	const [success, result] = urlAnswers.shift()!;
 	if (!success) throw new OctaveError(`${caller}: ${result}`);
 	return Buffer.from(result, "base64").toString("utf-8");
 }
@@ -228,7 +231,8 @@ new JSONStreamSafe(process.stdin).on("data", ([name, data]: [string, any]) => {
 	} else if (name === "confirm-shutdown-answer") {
 		if (data && onShutdownAnswer) onShutdownAnswer();
 	} else if (name === "request-url-answer") {
-		if (onUrlAnswer) onUrlAnswer(data);
+		urlAnswers.push(data);
+		if (onUrlAnswer) onUrlAnswer();
 	}
 });
 process.stdin.on("end", () => process.exit(0));

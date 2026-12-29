@@ -336,9 +336,9 @@ class OctaveSession extends OnlineOffline {
 		try {
 			const request = buildUrlRequest(content, config.session);
 			if (typeof request === "string") return answer(false, request);
-			const { protocol, pathname, options, body, timeout } = request;
+			const { protocol, options, body, timeout } = request;
 
-			this._log.info("Sending URL request:", options.method, protocol, options.hostname, options.port, pathname);
+			this._log.info("Sending URL request:", options.method, protocol, options.hostname, options.port);
 			const incomplete = () => answer(false, "The connection was closed before the response was complete");
 			let response = null;
 			let httpLib = (protocol === "https:") ? https : http;

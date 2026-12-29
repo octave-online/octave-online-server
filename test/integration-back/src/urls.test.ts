@@ -25,7 +25,7 @@ import { AddressInfo } from "net";
 import { useStack } from "./support/stack";
 
 const test = useStack({
-	session: { urlreadPatterns: ["^127\\.0\\.0\\.1$"] }
+	session: { urlreadPatterns: ["^127\\.0\\.0\\.1$"], urlreadMaxBytes: 1000 }
 });
 
 // back-master makes the request for Octave, which has no network access in production.
@@ -101,13 +101,44 @@ test("credentials in a URL are used but not logged or sent to the front server",
 		await client.waitForOutput("stdout", "authorized\n");
 		read("/broken");
 		await client.waitForOutput("stderr", "error: urlread: socket hang up");
-		// Once this is logged, so is everything about the requests above.
-		client.command(`disp(urlread("http://${host}/last"))`);
-		await stack.back.waitForOutput(new RegExp(`Sending URL request: GET http: ${host.replace(":", " ")} /last`));
-		for (const secret of ["secret", authorization.slice(6)]) {
+		client.command(`disp(urlread(["http://${host}/path-to" "ken"]))`);
+		await client.waitForOutput("stdout", "denied\n");
+		// Once this is logged, so is everything about the requests above.  No other request here is a POST.
+		client.command(`disp(webwrite("http://${host}/last", "q", "1", weboptions("RequestMethod", "post")))`);
+		await stack.back.waitForOutput(new RegExp(`Sending URL request: POST http: ${host.replace(":", " ")}`));
+		for (const secret of ["secret", authorization.slice(6), "path-token"]) {
 			assert.ok(!stack.back.output.includes(secret), `back-master logged ${secret}`);
 		}
 		assert.ok(!client.events.some((e) => e.name === "request-url"));
+	} finally {
+		server.close();
+	}
+});
+
+test("a response that is too long or cut off is one error, and the next request works", async (stack) => {
+	const { server, host } = await serve((req, res) => {
+		if (req.url === "/long") {
+			res.end("x".repeat(100000));
+		} else if (req.url === "/cut-off") {
+			res.writeHead(200, { "Content-Length": 10 });
+			res.write("start", () => req.socket.destroy());
+		} else {
+			echo(req, res);
+		}
+	});
+	try {
+		const { client } = await stack.session();
+		const errors = {
+			"/long": "Requested URL exceeds maximum of 1000 bytes",
+			"/cut-off": "The connection was closed before the response was complete"
+		};
+		for (const [path, message] of Object.entries(errors)) {
+			client.command(`disp(urlread("http://${host}${path}"))`);
+			await client.waitForOutput("stderr", `error: urlread: ${message}`);
+			// Octave would take a second answer to the request above as the answer to this one.
+			client.command(`disp(urlread("http://${host}/after${path}"))`);
+			await client.waitForOutput("stdout", `GET /after${path}\n`);
+		}
 	} finally {
 		server.close();
 	}

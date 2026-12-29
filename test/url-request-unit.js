@@ -45,7 +45,6 @@ function headersFor(options, fields) {
 test("GET without options", (t) => {
 	t.deepEqual(build({ url: "http://example.com:8080/a/b?x=1#f", param: ["q", "a b&", "r", ""] }), {
 		protocol: "http:",
-		pathname: "/a/b",
 		options: {
 			protocol: "http:",
 			hostname: "example.com",

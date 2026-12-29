@@ -56,7 +56,7 @@ function parseUrl(str) {
 	}
 }
 
-// Returns an error message, or {protocol, pathname, options, body, timeout}.  A null timeout means no deadline.
+// Returns an error message, or {protocol, options, body, timeout}.  A null timeout means no deadline.
 function buildUrlRequest(content, settings) {
 	try {
 		return build(content, settings);
@@ -133,7 +133,6 @@ function build(content, { urlreadPatterns, urlreadMaxTimeout }) {
 
 	return {
 		protocol: urlObj.protocol,
-		pathname: urlObj.pathname,
 		options: {
 			protocol: urlObj.protocol,
 			hostname: urlObj.hostname,
