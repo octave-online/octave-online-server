@@ -56,12 +56,14 @@ export async function getFreePort(): Promise<number> {
 			lock.close();
 			continue;
 		}
-		lock.unref();
 		const server = net.createServer();
-		if (await listening((done) => server.listen(port, done), server)) {
-			await new Promise((resolve) => server.close(resolve));
-			return port;
+		if (!await listening((done) => server.listen(port, done), server)) {
+			lock.close();
+			continue;
 		}
+		await new Promise((resolve) => server.close(resolve));
+		lock.unref();
+		return port;
 	}
 }
 

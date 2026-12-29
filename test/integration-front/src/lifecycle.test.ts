@@ -52,3 +52,46 @@ test("disconnecting removes the session from Redis", async (stack) => {
 	}
 	assert.strictEqual(count(), 0);
 });
+
+test("a session whose client left during its bucket lookup is not started", async (stack) => {
+	const owner = await stack.user("session_leaker");
+	owner.client.send("save", { filename: "main.m", content: "disp(\"original\")\n" });
+	await owner.client.waitFor("saved");
+	owner.client.send("oo.create_bucket", { filenames: ["main.m"], main: "main.m", butype: "readonly", shortlink: "session_leaker" });
+	const { bucket } = await owner.client.waitFor("bucket-created");
+	await stack.leave(owner);
+
+	const sessionKeys = () => stack.redis.cli("KEYS", "oo:session:*").split("\n").filter(Boolean);
+	const before = new Set(sessionKeys());
+	const disconnects = () => (stack.front.output.match(/Client Disconnect/g) || []).length;
+	const disconnectsBefore = disconnects();
+
+	// The bucket lookup waits for MongoDB, which is paused until the client has left
+	stack.mongo.proc.kill("SIGSTOP");
+	try {
+		const client = await stack.open({ action: "bucket", info: bucket.bucket_id });
+		client.close();
+		const deadline = Date.now() + 10000;
+		while (disconnects() === disconnectsBefore && Date.now() < deadline) {
+			await sleep(50);
+		}
+		assert.strictEqual(disconnects(), disconnectsBefore + 1);
+	} finally {
+		stack.mongo.proc.kill("SIGCONT");
+		// kill() assumes that the process will exit
+		stack.mongo.proc.expectExit = false;
+	}
+
+	// The lookup finishes within milliseconds of SIGCONT.  Wait long enough for it to start a session if it will.
+	await stack.mongo.db.command({ ping: 1 });
+	const leaked = async () => {
+		const deadline = Date.now() + 2000;
+		while (Date.now() < deadline) {
+			const added = sessionKeys().filter((key) => !before.has(key));
+			if (added.length > 0) return added;
+			await sleep(50);
+		}
+		return [];
+	};
+	assert.deepStrictEqual(await leaked(), []);
+});

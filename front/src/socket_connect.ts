@@ -302,6 +302,7 @@ export class SocketHandler implements IDestroyable {
 	// When the client disconnects (destroyed from downstream)
 	private onDestroyD(): void {
 		this._log.info("Client Disconnect");
+		this.destroyed = true;
 		if (this.workspace) this.workspace.destroyD("Client Disconnect");
 		this.unlisten();
 	}

@@ -63,6 +63,8 @@ class OctaveSession extends OnlineOffline {
 
 		this._suppressedWarningsStore = {};
 
+		this._octaveCwd = "";
+
 		this._redisQueue = new RedisQueue(sessCode);
 		this._redisQueue.on("message", this.sendMessage.bind(this));
 
@@ -626,6 +628,11 @@ class OctaveSession extends OnlineOffline {
 				if (this._onDeletedBinary(content)) return;
 				break;
 
+			case "edit-file":
+				// This message arrives twice.  Octave sends it first, with only "file", when the user runs "edit".  The client may not know the file yet, because Octave may have just created it, so the message is not forwarded.  Instead, the file manager reads the file and sends "edit-file" again with "filename" and the content, and that one goes to the client.
+				if (content.filename === undefined) return this._openEditedFile(content.file);
+				break;
+
 			case "display-warning":
 				var opWarningMatch = /(the '.*' operator)/.exec(content.message);
 				if (opWarningMatch) {
@@ -680,6 +687,10 @@ class OctaveSession extends OnlineOffline {
 				this._appendToSessionLog(name, content);
 				break;
 
+			case "change-directory":
+				this._octaveCwd = content.dir;
+				break;
+
 			// UNIMPLEMENTED FEATURES REQUIRING RESPONSE:
 			case "confirm-shutdown":
 				this._sendMessageToHost("confirm-shutdown-answer", true);
@@ -700,7 +711,7 @@ class OctaveSession extends OnlineOffline {
 				this._sendMessageToHost("input-dialog-answer", []);
 				break;
 			case "file-dialog":
-				this._sendMessageToHost("file-dialog-answer", []);
+				this._sendMessageToHost("file-dialog-answer", this._getFileDialogAnswer(content));
 				break;
 			case "debug-cd-or-addpath-error":
 				this._sendMessageToHost("debug-cd-or-addpath-error-answer", 0);
@@ -711,8 +722,24 @@ class OctaveSession extends OnlineOffline {
 		}
 	}
 
+	// Asks the file manager to send the client a file that the user passed to "edit"
+	_openEditedFile(file) {
+		// Octave sends a path that is absolute or relative to its working directory.  The file manager and the client need one relative to the user's home directory.
+		const home = this._getOctaveHome();
+		const pathname = path.resolve(this._octaveCwd || home, file);
+		if (!pathname.startsWith(home + path.sep)) return this._log.warn("Edited file is not in the home directory:", pathname);
+		this._sendMessageToFiles("read-and-open-file", { file, filename: path.relative(home, pathname) });
+	}
+
 	_handleError(err) {
 		if (err) this._log.error(err);
+	}
+
+	// Octave expects the file names, the folder with a slash at the end, and the number of the file type filter.  An empty name means that the user cancelled.
+	_getFileDialogAnswer({ multimode, filename, pathname }) {
+		// "create" is uiputfile, which "edit" uses to confirm the name of a new file.  Accept the suggested name.
+		if (multimode === "create" && filename) return [filename, path.join(pathname, "/"), "1"];
+		return ["", "", "0"];
 	}
 }
 

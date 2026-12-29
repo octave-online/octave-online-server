@@ -127,7 +127,7 @@ class RedisMessenger extends EventEmitter {
 	_putSessCode(sessCode, millisecondBoost, channel, content) {
 		this._ensureNotSubscribed();
 
-		let time = new Date().valueOf() - millisecondBoost/1000;
+		let time = new Date().valueOf() - millisecondBoost;
 
 		let multi = this._client.multi();
 		multi.zadd(channel, time, sessCode);

@@ -1255,17 +1255,25 @@ define(["jquery", "knockout", "canvg", "base64", "js/download", "ace/ext/static_
 			},
 			editFile: function(data) {
 				if (!data || !data.file) return;
-				var match = data.file.match(/^\/home\/[^/]+\/(.*)$/);
-				if (!match) return;
-				var filename = match[1];
-				var octfile = viewModel.getOctFileFromName(filename);
+				var octfile;
+				if (!data.filename) {
+					// Older back servers send only the path.  Do not create the file if it is unknown: that could overwrite it.
+					var match = data.file.match(/^\/home\/[^/]+\/(.*)$/);
+					octfile = match && viewModel.getOctFileFromName(match[1]);
+					if (octfile) octfile.open();
+					return;
+				}
+				var content = data.isText ? Base64.decode(data.content) : "";
+				octfile = viewModel.getOctFileFromName(data.filename);
 				if (!octfile) {
-					// New file
-					octfile = OctMethods.editor.create(filename);
+					octfile = data.isText ? OctMethods.editor.add(data.filename, content) : OctMethods.editor.addNameOnly(data.filename);
+				} else if (data.isText && octfile.editable) {
+					// Keep changes that the user has not saved yet.  In a shared workspace, also keep the shared content: every client gets this message, and each would send the change to the others.
+					var keepContent = octfile.isModified() || octfile.getOtClient();
+					octfile.savedContent(content);
+					if (!keepContent) octfile.content(content);
 				}
-				if (octfile) {
-					octfile.open();
-				}
+				octfile.open();
 			},
 			payloadPaused: function(data){
 				OctMethods.prompt.endCountdown();
