@@ -66,6 +66,19 @@ test("two people in a shared workspace see the same commands and output", async 
 	await owner.client.waitForOutput("stdout", "x = 5\n");
 });
 
+test("a file that edit creates is shared", async (stack) => {
+	const { owner, key } = await share(stack, "creator");
+	const guest = await join(stack, key);
+	owner.client.command("edit script.m");
+	const isFile = (d: any) => d.filename === "script.m";
+	for (const client of [owner.client, guest]) {
+		const { content } = await client.waitFor("file-info", isFile);
+		const { docId } = await client.waitFor("ws.doc", isFile);
+		const doc = await client.waitFor("ot.doc", (d) => d.docId === docId);
+		assert.strictEqual(doc.content, Buffer.from(content, "base64").toString("utf-8"));
+	}
+});
+
 test("two people edit the same file at the same time", async (stack) => {
 	const { owner, key } = await share(stack, "editor");
 	const guest = await join(stack, key);

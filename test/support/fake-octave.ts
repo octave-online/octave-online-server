@@ -28,7 +28,7 @@
 //   error("message")       pause(0.5)       while true; end       clc       plot(1:3)       exit
 //   dlmwrite("file", 5)       printf("%s", fileread("file"))
 //   disp(urlread("url"))       disp(urlread("url", "get", {"name", "value"}))
-//   edit name.m       mkdir("name");       cd("name")
+//   edit name.m       mkdir("name");       cd("name")       symlink("target", "name");
 //   for i = 1:3 ... end, on separate lines       name, which runs name.m       % comments
 
 import * as fs from "fs";
@@ -175,6 +175,8 @@ async function run(line: string): Promise<void> {
 		await edit(m[1]);
 	} else if ((m = /^mkdir\("(\w+)"\);$/.exec(statement))) {
 		fs.mkdirSync(m[1]);
+	} else if ((m = /^symlink\("([^"]*)", "([^"]*)"\);$/.exec(statement))) {
+		fs.symlinkSync(m[1], m[2]);
 	} else if ((m = /^cd\("(\w+)"\)$/.exec(statement))) {
 		process.chdir(m[1]);
 		send("change-directory", { dir: process.cwd() });

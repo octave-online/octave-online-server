@@ -301,13 +301,14 @@ class FilesController extends EventEmitter {
 			}
 
 			case "read-file": {
-				if (!this.ready) return this._mlog.warn("read-file: not ready");
+				const responseName = "file-info:" + content.id;
+				if (!this.ready) return this._fail(responseName, "warn", "read-file: not ready");
 				const filename = content.filename;
 				this._mlog.debug("Reading file:", filename);
 				this.workingUtil.getFileInfo(filename, (err, fileInfo) => {
-					if (err) return this._log.warn("read-file:", err);
-					if (!fileInfo) return this._mlog.debug("Not sending file with an illegal name:", filename);
-					this._sendMessage("fileadd", fileInfo);
+					if (err) return this._fail(responseName, "warn", "read-file:", err);
+					if (!fileInfo) return this._fail(responseName, "debug", "Not sending a file that is not listed:", filename);
+					this._sendMessage(responseName, { success: true, fileInfo });
 				});
 				break;
 			}

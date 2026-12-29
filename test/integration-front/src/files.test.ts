@@ -70,7 +70,7 @@ test("deleting a missing file reports an error", async (stack) => {
 test("a file that edit creates is added to the file list", async (stack) => {
 	const { client } = await stack.guest();
 	client.command("edit script.m");
-	const { filename, isText, content } = await client.waitFor("fileadd");
+	const { filename, isText, content } = await client.waitFor("file-info");
 	assert.strictEqual(filename, "script.m");
 	assert.deepStrictEqual(await list(client), { "script.m": { isText, content } });
 });

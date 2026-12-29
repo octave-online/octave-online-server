@@ -908,6 +908,7 @@ define(["jquery", "knockout", "canvg", "base64", "js/download", "ace/ext/static_
 				// The inconsistent naming convention here ("user" vs. "filelist") is for backwards compatibility.  At some point I would like to rename this and other events all the way through the stack.
 				socket.on("user", OctMethods.socketListeners.filelist);
 				socket.on("fileadd", OctMethods.socketListeners.fileadd);
+				socket.on("file-info", OctMethods.socketListeners.fileInfo);
 				socket.on("plotd", OctMethods.socketListeners.plotd);
 				socket.on("plote", OctMethods.socketListeners.plote);
 				socket.on("ctrl", OctMethods.socketListeners.ctrl);
@@ -931,6 +932,7 @@ define(["jquery", "knockout", "canvg", "base64", "js/download", "ace/ext/static_
 				// socket.on("oo.touch-flavor", OctMethods.socketListeners.touchFlavor);
 				socket.on("restart-countdown", OctMethods.socketListeners.restartCountdown);
 				socket.on("change-directory", OctMethods.socketListeners.changeDirectory);
+				socket.on("edit-file", OctMethods.socketListeners.editFile);
 				socket.on("payload-paused", OctMethods.socketListeners.payloadPaused);
 			},
 			data: function(data){
@@ -1123,18 +1125,26 @@ define(["jquery", "knockout", "canvg", "base64", "js/download", "ace/ext/static_
 				}
 			},
 			fileadd: function(data){
-				// Happens when a file is uploaded and when it is passed to the "edit" command
-				var octFile = viewModel.getOctFileFromName(data.filename);
-				if(octFile){
-					// Keep any changes that the user has not saved yet
-					if(data.isText) octFile.savedContent(Base64.decode(data.content));
-					OctMethods.editor.open(octFile);
-				}else if(data.isText){
-					octFile = OctMethods.editor.add(data.filename,
+				if(data.isText){
+					var octFile = OctMethods.editor.add(data.filename,
 						Base64.decode(data.content));
 					OctMethods.editor.open(octFile);
 				}else{
 					OctMethods.editor.addNameOnly(data.filename);
+				}
+			},
+			fileInfo: function(data){
+				// The current content of a file on the server.  Unlike with "fileadd", the client may already have the file.
+				var octFile = viewModel.getOctFileFromName(data.filename);
+				var content = data.isText ? Base64.decode(data.content) : "";
+				if(!octFile){
+					if(data.isText) OctMethods.editor.add(data.filename, content);
+					else OctMethods.editor.addNameOnly(data.filename);
+				}else if(data.isText && octFile.editable){
+					// Keep changes that the user has not saved yet.  In a shared workspace, also keep the shared content: every client gets this message, and each would send the change to the others.
+					var keepContent = octFile.isModified() || octFile.getOtClient();
+					octFile.savedContent(content);
+					if(!keepContent) octFile.content(content);
 				}
 			},
 			plotd: function(data){
@@ -1257,6 +1267,20 @@ define(["jquery", "knockout", "canvg", "base64", "js/download", "ace/ext/static_
 			},
 			changeDirectory: function(data) {
 				viewModel.cwd(data.dir);
+			},
+			editFile: function(data) {
+				if (!data || !data.file) return;
+				var filename = data.filename;
+				if (!filename) {
+					// From an older back server, or not in the home directory
+					var match = data.file.match(/^\/home\/[^/]+\/(.*)$/);
+					if (!match) return;
+					filename = match[1];
+				}
+				var octfile = viewModel.getOctFileFromName(filename);
+				if (octfile) {
+					octfile.open();
+				}
 			},
 			payloadPaused: function(data){
 				OctMethods.prompt.endCountdown();

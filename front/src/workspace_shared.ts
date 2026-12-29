@@ -174,8 +174,8 @@ export class SharedWorkspace
 			// happens when the full list of files is read
 			this.resolveFileList(value.files /* , true, value.refresh */);
 
-		} else if (name === "fileadd") {
-			// happens when SIOFU uploads a file
+		} else if (name === "fileadd" || name === "file-info") {
+			// happens when SIOFU uploads a file, or when the user passes a file to the "edit" command
 			this.resolveFileAdd(value);
 
 		} else if (name === "renamed") {

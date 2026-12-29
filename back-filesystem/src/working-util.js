@@ -118,15 +118,20 @@ class WorkingUtil {
 		], next);
 	}
 
-	// Endpoint for standalone getFileInfo (used by SIOFU)
+	// Endpoint for standalone getFileInfo (used by SIOFU and "edit").  Like listAll, returns nothing for symlinks and what is behind them.
 	getFileInfo(filename, next) {
 		let pathname = this._safePath(filename);
 		let relname = path.relative(this.cwd, pathname);
 		async.waterfall([
 			(_next) => {
+				async.map([this.cwd, pathname], fs.realpath, _next);
+			},
+			([realCwd, realPathname], _next) => {
+				if (realPathname !== path.join(realCwd, relname)) return next(null);
 				fs.lstat(pathname, _next);
 			},
 			(stats, _next) => {
+				if (!stats.isFile()) return next(null);
 				this._getFileInfo(filename, pathname, relname, stats, _next);
 			},
 			(arr, _next) => {

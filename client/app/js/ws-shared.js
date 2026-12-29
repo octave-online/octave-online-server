@@ -60,6 +60,9 @@ define(["js/client", "js/ot-handler", "js/polyfill"], function(OctMethods, OtHan
 			}
 			var otClient = OtHandler.create(obj.docId, octFile.content);
 			documentClients[obj.filename] = otClient;
+
+			// The editor connects to the document only when it opens, which was too early for a new file.
+			if (octFile.isActive()) octFile.open();
 		},
 		renamed: function(obj){
 			var oldname = obj.oldname;
