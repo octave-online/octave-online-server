@@ -718,7 +718,7 @@ class OctaveSession extends OnlineOffline {
 				this._sendMessageToHost("input-dialog-answer", []);
 				break;
 			case "file-dialog":
-				this._sendMessageToHost("file-dialog-answer", []);
+				this._sendMessageToHost("file-dialog-answer", this._getFileDialogAnswer(content));
 				break;
 			case "debug-cd-or-addpath-error":
 				this._sendMessageToHost("debug-cd-or-addpath-error-answer", 0);
@@ -731,6 +731,13 @@ class OctaveSession extends OnlineOffline {
 
 	_handleError(err) {
 		if (err) this._log.error(err);
+	}
+
+	// Octave expects the file names, the folder with a slash at the end, and the number of the file type filter.  An empty name means that the user cancelled.
+	_getFileDialogAnswer({ multimode, filename, pathname }) {
+		// "create" is uiputfile, which "edit" uses to confirm the name of a new file.  Accept the suggested name.
+		if (multimode === "create" && filename) return [filename, path.join(pathname, "/"), "1"];
+		return ["", "", "0"];
 	}
 }
 
