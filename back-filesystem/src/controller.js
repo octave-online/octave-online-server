@@ -300,6 +300,19 @@ class FilesController extends EventEmitter {
 				break;
 			}
 
+			case "read-and-open-file": {
+				if (!this.ready) return this._mlog.warn("read-and-open-file: not ready");
+				const { file, filename } = content;
+				this._mlog.debug("Reading file to open:", filename);
+				this.workingUtil.getFileInfo(filename, (err, fileInfo) => {
+					if (err) return this._log.warn("read-and-open-file:", err);
+					if (!fileInfo) return this._log.debug("Not opening a file that is not listed:", filename);
+					// Older clients use only "file". They open the file and also overwrite its contents if it is a new/unknown file.
+					this._sendMessage("edit-file", Object.assign({ file }, fileInfo));
+				});
+				break;
+			}
+
 			case "read-delete-binary": {
 				if (!this.ready) return this._mlog.warn("read-delete-binary: not ready");
 				const filename = content.filename;

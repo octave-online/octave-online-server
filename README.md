@@ -259,6 +259,7 @@ Here are some critical user journeys that test a fairly wide cross-section of th
 	```
 	1. Click the "Run" button.  You should get a prompt asking you for the value of x.  Enter a value such as 3.  You should now see `ans = 6` in the console output window
 	1. Press Command+R or Control+R.  The same prompt should appear
+	1. Run the command `dlmwrite("demo.csv", 5)`, and then `edit demo.csv`; it should open the file in the editor, and the content should be `5`
 	1. Attempt to create another new file with the same name, `demo_fn.m`, using the "Create empty file" button.  You should not be able to create a file with that name since it already exists
 1. GUI: Command prompt features
 	1. Type `fpl` into the prompt box, then hit TAB.  You should get a menu of auto-completions like `fplot`

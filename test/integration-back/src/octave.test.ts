@@ -120,6 +120,57 @@ test("a saved script runs", async (stack) => {
 	assert.strictEqual(client.output("stdout"), "hello\ny = 2\n");
 });
 
+test("edit creates a new file with the name it was given, and sends it to the client", async (stack) => {
+	const user = testUser("editing_user");
+	const { client } = await stack.session(user);
+	client.command("edit script.m");
+	const { content, ...script } = await client.waitFor("edit-file");
+	// Older clients would overwrite the new file if "file" were an absolute path.
+	assert.deepStrictEqual(script, { file: "script.m", filename: "script.m", isText: true });
+	assert.match(Buffer.from(content, "base64").toString("utf-8"), /^function .*\n/m);
+	client.command("mkdir(\"folder\");");
+	client.command("cd(\"folder\")");
+	client.command("edit inner.m");
+	const inner = await client.waitFor("edit-file");
+	assert.strictEqual(inner.file, "inner.m");
+	assert.strictEqual(inner.filename, "folder/inner.m");
+	await client.waitForPrompt(5);
+	assert.strictEqual(client.output("stderr"), "");
+
+	// The file manager reads the list from disk
+	client.send("list");
+	const { files } = await client.waitFor("user");
+	assert.deepStrictEqual(Object.keys(files).sort(), ["folder/inner.m", "script.m"]);
+	client.send("commit", { comment: "test" });
+	await client.waitFor("committed");
+	assert.match(stack.git.show(user.parametrized, "script.m") || "", /^function /m);
+});
+
+test("edit sends the client a file that Octave wrote earlier, with its content", async (stack) => {
+	const { client } = await stack.session();
+	client.command("dlmwrite(\"old.csv\", 5)");
+	client.command("edit old.csv");
+	const { file, ...info } = await client.waitFor("edit-file");
+	assert.deepStrictEqual(info, { filename: "old.csv", isText: true, content: Buffer.from("5\n", "utf-8").toString("base64") });
+	assert.match(file, /^\/.*\/old\.csv$/);
+	await client.waitForPrompt(3);
+	// The message that Octave sent, without the content, is not forwarded.
+	assert.strictEqual(client.events.filter((e) => e.name === "edit-file").length, 1);
+});
+
+test("edit doesn't send the client a file outside the user's directory", async (stack) => {
+	const { client } = await stack.session();
+	client.command("symlink(\"/etc/passwd\", \"link.txt\");");
+	client.command("symlink(\"/etc\", \"folder\");");
+	for (const name of ["link.txt", "folder/passwd"]) {
+		client.command(`edit ${name}`);
+		await stack.back.waitForOutput(new RegExp(`Not opening a file that is not listed: ${name}`));
+	}
+	client.command("edit /etc/passwd");
+	await stack.back.waitForOutput(/Edited file is not in the home directory: \/etc\/passwd/);
+	assert.ok(!client.events.some((e) => e.name === "edit-file"));
+});
+
 test("a file that Octave writes is listed after a refresh, and committed", async (stack) => {
 	const user = testUser("writing_user");
 	const session = await stack.session(user);
