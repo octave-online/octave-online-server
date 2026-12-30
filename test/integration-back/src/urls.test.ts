@@ -144,6 +144,28 @@ test("a response that is too long or cut off is one error, and the next request 
 	}
 });
 
+test("a request that takes too long is one error, and the next request works", async (stack) => {
+	let closed = false;
+	const { server, host } = await serve((req, res) => {
+		if (req.url === "/slow") req.on("close", () => closed = true);
+		else setTimeout(() => echo(req, res), 200);
+	});
+	try {
+		const { client } = await stack.session();
+		client.command(`disp(webread("http://${host}/slow", weboptions("Timeout", 0.5)))`);
+		await client.waitForOutput("stderr", "Request timed out after 500 milliseconds");
+		client.command(`disp(webread("http://${host}/after", weboptions("Timeout", 0.5)))`);
+		await client.waitForOutput("stdout", "GET /after\n");
+		assert.ok(closed);
+		// The time limit of the request above must not answer this one.
+		client.command("pause(0.6)");
+		client.command(`disp(webread("http://${host}/last", weboptions("Timeout", 0.5)))`);
+		await client.waitForOutput("stdout", "GET /last\n");
+	} finally {
+		server.close();
+	}
+});
+
 test("Octave can't read a URL on another host", async (stack) => {
 	const { client } = await stack.session();
 	client.command("disp(urlread(\"http://localhost/\"))");
