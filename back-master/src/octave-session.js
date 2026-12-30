@@ -30,16 +30,15 @@ const timeLimit = require("@oo/shared").timeLimit;
 const fs = require("fs");
 const path = require("path");
 const async = require("async");
-const url = require("url");
 const http = require("http");
 const https = require("https");
-const querystring = require("querystring");
 const uuid = require("uuid");
 const RedisQueue = require("@oo/shared").RedisQueue;
 const base58 = require("base-x")("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz");
 const temp = require("temp");
 const onceMessage = require("@oo/shared").onceMessage;
 const child_process = require("child_process");
+const buildUrlRequest = require("./url-request");
 
 class OctaveSession extends OnlineOffline {
 	constructor(sessCode, options) {
@@ -325,86 +324,68 @@ class OctaveSession extends OnlineOffline {
 
 	// URL METHODS: Perform URL requests on behalf of the user.  Uses a hard-coded whitelist in the config file for filtering out legal URLs.
 	_handleRequestUrl(content) {
+		// Octave must get exactly one answer: a second one would be taken as the answer to its next request.
+		let answered = false;
+		let deadline = null;
+		const answer = (success, result) => {
+			if (answered) return;
+			answered = true;
+			clearTimeout(deadline);
+			this._sendMessageToHost("request-url-answer", [success, result]);
+		};
+
+		// The URL, parameters, and headers can contain credentials, so they are not logged.
 		try {
-			let urlObj = url.parse(content.url);
+			const request = buildUrlRequest(content, config.session);
+			if (typeof request === "string") return answer(false, request);
+			const { protocol, options, body, timeout } = request;
 
-			// Check if the hostname is legal
-			if (urlObj.hostname === null) {
-				this._sendMessageToHost("request-url-answer", [false, "You must specify a URL of the form http://example.com/"]);
-				return;
-			}
-			let isLegal = false;
-			for (let pattern of config.session.urlreadPatterns) {
-				if (new RegExp(pattern).test(urlObj.hostname)) {
-					isLegal = true;
-					break;
-				}
-			}
-			if (!isLegal) {
-				this._sendMessageToHost("request-url-answer", [false, `The hostname ${urlObj.hostname} is not whitelisted\nfor access by Octave Online. If you think this hostname\nshould be whitelisted, please open a support ticket.`]);
-				return;
-			}
-
-			// Convert from the query param list to a query string
-			let paramObj = {};
-			for (let i=0; i<content.param.length; i+=2) {
-				paramObj[content.param[i]] = content.param[i+1];
-			}
-			let encodedParams = querystring.stringify(paramObj);
-
-			// Set up and perform the request
-			let payload = "";
-			if (content.action.toLowerCase() === "post") {
-				urlObj.method = "POST";
-				urlObj.headers = {
-					"Content-Type": "application/x-www-form-urlencoded",
-					"Content-Length": Buffer.byteLength(encodedParams)
-				};
-				payload = encodedParams;
-			} else {
-				urlObj.method = "GET";
-				if (urlObj.query) {
-					urlObj.query += "&" + encodedParams;
-				} else {
-					urlObj.query = encodedParams;
-				}
-				// shouldn't updating the path and href be automatic inside the url module? :/
-				urlObj.path = urlObj.pathname + (urlObj.query ? "?" + urlObj.query : "") + (urlObj.hash ? urlObj.hash : "");
-				urlObj.href = urlObj.protocol  + "//" + (urlObj.auth ? urlObj.auth + "@" : "") + urlObj.hostname + (urlObj.port ? ":" + urlObj.port : "") + urlObj.path;
-			}
-
-			this._log.info("Successfully matched URL", content.url, urlObj);
-			this._log.trace("Sending URL request:", urlObj.href);
-			let httpLib = (urlObj.protocol === "https:") ? https : http;
-			let req = httpLib.request(urlObj, (res) => {
-				this._log.trace("Received URL response:", res.statusCode, urlObj.href);
+			this._log.info("Sending URL request:", options.method, protocol, options.hostname, options.port);
+			const incomplete = () => answer(false, "The connection was closed before the response was complete");
+			let response = null;
+			let httpLib = (protocol === "https:") ? https : http;
+			let req = httpLib.request(options, (res) => {
+				response = res;
+				this._log.trace("Received URL response:", res.statusCode);
 				res.setEncoding("base64");
 				let fullResult = "";
-				let errmsg = "";
 				res.on("data", (chunk) => {
 					if (chunk.length + fullResult.length > config.session.urlreadMaxBytes) {
-						errmsg = `Requested URL exceeds maximum of ${config.session.urlreadMaxBytes} bytes`;
+						answer(false, `Requested URL exceeds maximum of ${config.session.urlreadMaxBytes} bytes`);
+						req.destroy();
 					} else {
 						fullResult += chunk;
 					}
 				});
 				res.on("end", () => {
-					this._log.trace("URL response after processing:", errmsg, fullResult.length);
-					if (errmsg) {
-						this._sendMessageToHost("request-url-answer", [false, errmsg]);
-					} else {
-						this._sendMessageToHost("request-url-answer", [true, fullResult]);
-					}
+					this._log.trace("URL response after processing:", fullResult.length);
+					if (res.complete) answer(true, fullResult);
+					else incomplete();
 				});
+				res.on("error", incomplete);
+				res.on("close", incomplete);
 			});
 			req.on("error", (err) => {
-				this._log.trace("Problem with URL request:", err.message);
-				this._sendMessageToHost("request-url-answer", [false, err.message]);
+				this._log.trace("Problem with URL request:", err.code);
+				if (response) incomplete();
+				else answer(false, err.message);
 			});
-			req.write(payload);
+			req.on("close", () => {
+				// Without a response or an error, such as after "101 Switching Protocols"
+				if (!response) incomplete();
+			});
+			if (timeout !== null) {
+				deadline = setTimeout(() => {
+					this._log.trace("URL request timed out:", timeout);
+					answer(false, `Request timed out after ${timeout} milliseconds`);
+					req.destroy();
+				}, timeout);
+			}
+			req.write(body);
 			req.end();
 		} catch(err) {
-			this._sendMessageToHost("request-url-answer", [false, err.message]);
+			this._log.trace("Could not send URL request:", err.code);
+			answer(false, err.message);
 		}
 	}
 
@@ -665,6 +646,11 @@ class OctaveSession extends OnlineOffline {
 				content = content.formatted;
 				break;
 
+			case "request-url":
+				// Not sent downstream, because it can contain credentials
+				this._handleRequestUrl(content);
+				return;
+
 			case "display-exception":
 				name = "err";
 				content = content.ee_str;
@@ -699,10 +685,6 @@ class OctaveSession extends OnlineOffline {
 			case "out":
 				this._appendToPayload(content);
 				this._appendToSessionLog(name, content);
-				break;
-
-			case "request-url":
-				this._handleRequestUrl(content);
 				break;
 
 			case "change-directory":

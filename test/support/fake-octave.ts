@@ -29,6 +29,7 @@
 //   dlmwrite("file", 5)       printf("%s", fileread("file"))
 //   disp(uigetdir())       disp(nthargout(1:3, @uigetfile))       disp(nthargout(1:3, @uiputfile, "name"))
 //   disp(urlread("url"))       disp(urlread("url", "get", {"name", "value"}))
+//   disp(urlread(["ur" "l"]))  disp(webwrite("url", "name", "value", weboptions("RequestMethod", "put")))
 //   edit name.m       mkdir("name");       cd("name")       symlink("target", "name");
 //   for i = 1:3 ... end, on separate lines       name, which runs name.m       % comments
 
@@ -51,7 +52,9 @@ let onInput: (() => void)|null = null;
 let onFileDialogAnswer: ((answer: string[]) => void)|null = null;
 let onShutdownAnswer: (() => void)|null = null;
 let onInterrupt: (() => void)|null = null;
-let onUrlAnswer: ((answer: [boolean, string]) => void)|null = null;
+let onUrlAnswer: (() => void)|null = null;
+// Like Octave, keeps an answer that nothing is waiting for, and uses it for the next request
+const urlAnswers: [boolean, string][] = [];
 let onNewFileAnswer: ((answer: boolean) => void)|null = null;
 
 function send(name: string, data: unknown): void {
@@ -120,11 +123,12 @@ async function fileDialog(multimode: string, filename: string): Promise<(string|
 }
 
 // back-master makes the request, because Octave has no network access.
-async function readUrl(url: string, action: string, param: string[]): Promise<string> {
+async function requestUrl(caller: string, url: string, action: string, param: string[]): Promise<string> {
 	send("request-url", { action, param, url });
-	const [success, result] = await new Promise<[boolean, string]>((resolve) => onUrlAnswer = resolve);
+	if (!urlAnswers.length) await new Promise<void>((resolve) => onUrlAnswer = resolve);
 	onUrlAnswer = null;
-	if (!success) throw new OctaveError(`urlread: ${result}`);
+	const [success, result] = urlAnswers.shift()!;
+	if (!success) throw new OctaveError(`${caller}: ${result}`);
 	return Buffer.from(result, "base64").toString("utf-8");
 }
 
@@ -189,7 +193,11 @@ async function run(line: string): Promise<void> {
 		const outputs = await fileDialog(m[1] === undefined ? "off" : "create", m[1] || "");
 		send("out", `{\n${outputs.map((value, i) => `  [1,${i + 1}] = ${value}\n`).join("")}}\n`);
 	} else if ((m = /^disp\(urlread\("([^"]*)"(?:, "(get)", \{(.*)\})?\)\)$/.exec(statement))) {
-		send("out", await readUrl(m[1], m[2] || "", JSON.parse(`[${m[3] || ""}]`)) + "\n");
+		send("out", await requestUrl("urlread", m[1], m[2] || "", JSON.parse(`[${m[3] || ""}]`)) + "\n");
+	} else if ((m = /^disp\(urlread\(\["([^"]*)" "([^"]*)"\]\)\)$/.exec(statement))) {
+		send("out", await requestUrl("urlread", m[1] + m[2], "", []) + "\n");
+	} else if ((m = /^disp\(webwrite\("([^"]*)", "([^"]*)", "([^"]*)", weboptions\("RequestMethod", "(\w+)"\)\)\)$/.exec(statement))) {
+		send("out", await requestUrl("__restful_service__", m[1], m[4], [m[2], m[3]]) + "\n");
 	} else if ((m = /^edit (\S+)$/.exec(statement))) {
 		await edit(m[1]);
 	} else if ((m = /^mkdir\("(\w+)"\);$/.exec(statement))) {
@@ -268,7 +276,8 @@ new JSONStreamSafe(process.stdin).on("data", ([name, data]: [string, any]) => {
 	} else if (name === "file-dialog-answer") {
 		if (onFileDialogAnswer) onFileDialogAnswer(data);
 	} else if (name === "request-url-answer") {
-		if (onUrlAnswer) onUrlAnswer(data);
+		urlAnswers.push(data);
+		if (onUrlAnswer) onUrlAnswer();
 	} else if (name === "prompt-new-edit-file-answer") {
 		if (onNewFileAnswer) onNewFileAnswer(data);
 	}
