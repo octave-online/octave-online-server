@@ -20,31 +20,52 @@
 
 "use strict";
 
-const parserFactory = require("stream-json").parser;
-const streamValues = require("stream-json/streamers/StreamValues").streamValues;
+const parser = require("stream-json/parser.js").parser;
+const streamValues = require("stream-json/streamers/stream-values.js").streamValues;
 const EventEmitter = require("events");
+const { Transform } = require("stream");
 const log = require("./logger")("json-stream-safe");
 
 // This is a thin wrapper around JSONStream that recovers from parse errors.
 
+// When the parser fails, it drops everything it found in the chunk it was given.  Cutting chunks after each "]", which ends every message, keeps the messages that come before bad input.
+function splitAfterBrackets() {
+	return new Transform({
+		readableObjectMode: true,
+		transform(chunk, encoding, callback) {
+			let start = 0;
+			while (start < chunk.length) {
+				const bracket = chunk.indexOf("]", start);
+				const end = bracket === -1 ? chunk.length : bracket + 1;
+				this.push(chunk.subarray(start, end));
+				start = end;
+			}
+			callback();
+		}
+	});
+}
+
 class JSONStreamSafe extends EventEmitter {
 	constructor(stream) {
 		super();
-		this.stream = stream;
+		this.stream = stream.pipe(splitAfterBrackets());
 		this._run();
 	}
 
 	_run() {
 		// Note: upon error events, we must restart the parser, because Node closes streams upon any error event.
 		this.stream
-			.pipe(parserFactory({
-				jsonStreaming: true
+			.pipe(parser.asStream({
+				jsonStreaming: true,
+				// Messages from Octave can be large; don't add limits of the parser's own.
+				maxDepth: Infinity,
+				maxPackedLength: Infinity
 			}))
 			.on("error", (err) => {
 				log.error("JSON syntax error", err);
 				this._run();
 			})
-			.pipe(streamValues())
+			.pipe(streamValues.asStream())
 			.on("error", (err) => {
 				log.error("Could not unpack value", err);
 				this._run();

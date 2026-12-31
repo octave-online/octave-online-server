@@ -28,7 +28,7 @@ const test = require("ava");
 
 const shared = require("@oo/shared");
 
-test("json byte stream", (t) => {
+test("json byte stream", async (t) => {
 	{
 		const pt = new stream.PassThrough();
 		const jss = new shared.JSONStreamSafe(pt);
@@ -43,12 +43,9 @@ test("json byte stream", (t) => {
 		];
 
 		let i = 0;
-		// let closed = false;
+		const ended = new Promise(resolve => jss.on("end", resolve));
 		jss.on("data", (data) => {
 			t.deepEqual(data, expectedObjects[i++], `Index ${i}`);
-		});
-		jss.on("end", () => {
-			// closed = true;
 		});
 
 		// Write data to the stream:
@@ -66,10 +63,8 @@ test("json byte stream", (t) => {
 		pt.end();
 
 		// All objects should have been read:
+		await ended;
 		t.is(i, expectedObjects.length);
-
-		// TODO: It seems the end event does not bubble through.
-		// t.true(closed);
 	}
 });
 
