@@ -160,6 +160,9 @@ export function init(buildData: BuildData){
 			req.url = "/index.html";
 			next("route");
 		})
+		// Files under dot-directories are not served unless we ask
+		.use("/.well-known", ServeStatic(Path.join(STATIC_PATH_1, ".well-known"), STATIC_OPTS))
+		.use("/.well-known", ServeStatic(Path.join(STATIC_PATH_2, ".well-known"), STATIC_OPTS))
 		.use(ServeStatic(STATIC_PATH_1, STATIC_OPTS))
 		.use(ServeStatic(STATIC_PATH_2, STATIC_OPTS))
 		.use(SessionMiddleware.middleware)
@@ -170,6 +173,11 @@ export function init(buildData: BuildData){
 				(req as any).rawBody = buf;
 			}
 		}))
+		.use(function(req, res, next) {
+			// Handlers below expect an object even when there is no body
+			req.body = req.body || {};
+			next();
+		})
 		.use(I18nextMiddleware.handle(i18next))
 		.use(Passport.initialize())
 		.use(Passport.session())
@@ -198,7 +206,7 @@ export function init(buildData: BuildData){
 			failureRedirect: "/auth/failure"
 		}))
 		.post("/auth/tok", function(req, res, next) {
-			recaptcha.validateRequest(req, req.ip).then(function(){
+			recaptcha.validateRequest(req, req.ip!).then(function(){
 				// validated and secure
 				log.trace("/auth/tok: ReCAPTCHA OK");
 				next();
@@ -217,7 +225,7 @@ export function init(buildData: BuildData){
 		.post("/auth/pwd", function(req, res, next) {
 			// One star to disable ReCAPTCHA; two stars to enable it
 			/*/
-			recaptcha.validateRequest(req, req.ip).then(function(){
+			recaptcha.validateRequest(req, req.ip!).then(function(){
 				// validated and secure
 				log.trace("/auth/pwd: ReCAPTCHA OK");
 				next();
@@ -282,7 +290,7 @@ export function init(buildData: BuildData){
 			res.setHeader("Content-Type", "text/javascript");
 			res.end("define('"+req.params.id+"',function(){return function(){}});");
 		})
-		.get("*", function(req, res){
+		.get("/{*splat}", function(req, res){
 			res.sendStatus(404);
 		})
 		.use(function (err: any, req: any, res: any, next: any) {
@@ -293,7 +301,8 @@ export function init(buildData: BuildData){
 	server = app.listen(PORT);
 
 	log.info("Initialized Express Server on port:", PORT);
-	log.debug("App Settings:", (app as any).settings);
+	// app.settings has no prototype, which the logger cannot format
+	log.debug("App Settings:", { ...(app as any).settings });
 
 	if (app.get("view cache") && config.front.view_cache_clear_interval) {
 		setInterval(() => {
