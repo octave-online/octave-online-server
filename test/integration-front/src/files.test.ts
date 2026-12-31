@@ -90,3 +90,20 @@ test("an uploaded file is listed and can be read", async (stack) => {
 	client.command("printf(\"%s\", fileread(\"data.csv\"))");
 	await client.waitForOutput("stdout", "1,2,3\n");
 });
+
+test("a file uploaded in several chunks arrives whole", async (stack) => {
+	const { client } = await stack.guest();
+	const content = Buffer.from("x".repeat(25000), "utf-8");
+	const chunkSize = 10000;
+	client.send("siofu_start", { id: 0, name: "big.txt", size: content.length, mtime: new Date(), encoding: "octet", meta: {} });
+	const { id } = await client.waitFor("siofu_ready");
+	// The web client sends the next chunk only after the server has acknowledged the last one.
+	for (let start = 0; start < content.length; start += chunkSize) {
+		const chunk = content.subarray(start, start + chunkSize);
+		client.send("siofu_progress", { id, content: chunk.toString("base64"), base64: true, size: content.length, start, end: start + chunk.length });
+		assert.strictEqual((await client.waitFor("siofu_chunk")).id, id);
+	}
+	client.send("siofu_done", { id });
+	const added = await client.waitFor("fileadd");
+	assert.strictEqual(added.content, content.toString("base64"));
+});
