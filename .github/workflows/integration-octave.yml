@@ -32,7 +32,7 @@ jobs:
     outputs:
       image: ${{ steps.image.outputs.image }}
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
       with:
         fetch-depth: 0
     # The tag is computed in the same way as in octave-images.yml.
@@ -73,8 +73,8 @@ jobs:
       contents: read
     container: ${{ inputs.image || needs.image.outputs.image }}
     steps:
-    - uses: actions/checkout@v4
-    - uses: actions/setup-node@v4
+    - uses: actions/checkout@v7
+    - uses: actions/setup-node@v7
       with:
         node-version: 22.x
     - name: Install Redis and git-daemon
