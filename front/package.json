@@ -33,7 +33,7 @@
     "i18next-http-middleware": "^3.11.2",
     "mongoose": "^6.13.15",
     "ot": "0.0.15",
-    "passport": "^0.6.0",
+    "passport": "^0.7.0",
     "passport-google-oauth": "^2.0.0",
     "passport-local": "^1.0.0",
     "postmark": "^2.9.5",
