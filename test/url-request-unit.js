@@ -24,7 +24,7 @@
 
 const http = require("http");
 
-const test = require("ava");
+const { default: test } = require("ava");
 
 const buildUrlRequest = require("../back-master/src/url-request");
 
