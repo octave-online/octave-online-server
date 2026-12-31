@@ -19,6 +19,7 @@
  */
 
 const VERIFY_URL = "https://www.google.com/recaptcha/api/siteverify";
+const TIMEOUT = 10000;
 
 // Checks the "g-recaptcha-response" field of a form.  Resolves with a list of error codes, which is empty if the user passed.
 export async function verifyRecaptcha(secret: string, response: unknown, remoteip: string|undefined): Promise<string[]> {
@@ -27,10 +28,11 @@ export async function verifyRecaptcha(secret: string, response: unknown, remotei
 	const form = new URLSearchParams({ secret, response });
 	if (remoteip) form.set("remoteip", remoteip);
 	try {
-		const res = await fetch(VERIFY_URL, { method: "POST", body: form });
+		const res = await fetch(VERIFY_URL, { method: "POST", body: form, signal: AbortSignal.timeout(TIMEOUT) });
 		const body = await res.json();
 		if (body.success === true) return [];
-		return body["error-codes"] || ["unknown-error"];
+		const errorCodes = body["error-codes"];
+		return Array.isArray(errorCodes) && errorCodes.length > 0 ? errorCodes : ["unknown-error"];
 	} catch(err) {
 		return ["request-error", String(err)];
 	}
