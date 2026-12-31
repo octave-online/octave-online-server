@@ -560,7 +560,7 @@ class OctaveSession extends OnlineOffline {
 				if (content.bucket) {
 					if (!content.bucket.butype) {
 						this._log.error("butype not present in bucket", content);
-						content.butype = "readonly";
+						content.bucket.butype = "readonly";
 					}
 					this._sendMessageToFiles("bucket-info", {
 						id: content.bucket.bucket_id,
