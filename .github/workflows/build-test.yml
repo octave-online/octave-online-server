@@ -9,13 +9,17 @@ jobs:
     - uses: actions/checkout@v4
     - uses: actions/setup-node@v4
       with:
-        node-version: 22.x
+        node-version: 26.x
     - name: Install
       run: |
         touch config.hjson
         npm ci
         (cd shared && npm ci)
         (cd test && npm ci)
+    # The tests block these libraries, and a failure to load them is only logged at run time
+    - name: Load the Google Cloud libraries
+      working-directory: shared
+      run: node -e 'require("./gcp")'
     - name: Test
       run: |
         (cd test && npm test)
@@ -31,7 +35,7 @@ jobs:
     - uses: actions/checkout@v4
     - uses: actions/setup-node@v4
       with:
-        node-version: 22.x
+        node-version: 26.x
     - name: Install Redis
       run: |
         sudo apt-get update
@@ -52,16 +56,11 @@ jobs:
   integration-back:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        # 18 is what back-master runs in production
-        node: [18.x, 22.x]
     steps:
     - uses: actions/checkout@v4
     - uses: actions/setup-node@v4
       with:
-        node-version: ${{ matrix.node }}
+        node-version: 26.x
     - name: Install Redis
       run: |
         sudo apt-get update

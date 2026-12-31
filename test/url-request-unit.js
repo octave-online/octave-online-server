@@ -107,11 +107,12 @@ test.serial("parsing a URL with an invalid port does not print it", async (t) =>
 	const warnings = [];
 	const listener = (warning) => warnings.push(warning.message);
 	process.on("warning", listener);
-	build({ url: "http://user:secret@example.com:abc/" });
+	const result = build({ url: "http://user:secret@example.com:abc/" });
 	await new Promise((resolve) => setImmediate(resolve));
 	process.removeListener("warning", listener);
 	t.deepEqual(warnings, []);
 	t.falsy(process.noDeprecation);
+	t.false(JSON.stringify(result).includes("secret"));
 });
 
 test("invalid messages", (t) => {

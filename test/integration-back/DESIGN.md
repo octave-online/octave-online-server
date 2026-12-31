@@ -90,7 +90,6 @@ Each of these prevents a flaky or misleading test.
 | The tests are the same for the fake and the real Octave | A separate test of the fake would cover less, and could itself be wrong | Skip tests in one of the modes, or read the fake's log |
 | Git uses protocol version 0 | It is what the old git in the `utils-gitd` container speaks.  With version 2, fetching an empty repository fails silently. | Remove it unless back-filesystem handles version 2 |
 | `git-daemon` is run directly, not as `git daemon` | Stopping the wrapper could leave the daemon running | Go through the wrapper |
-| `gc-stats` is stubbed and installed with `--ignore-scripts` | It does not compile on Node 22, and only logs | Require the native module |
 | The Google Cloud packages are blocked | The logger sends to Google Cloud whenever they are installed | Rely on them being absent |
 | Startup waits for the health check | It succeeds once a first Octave session has started | Wait for a log line that comes earlier |
 | `sessionManager.poolSize: 1` and short intervals | Sessions are claimed quickly, with few processes | |

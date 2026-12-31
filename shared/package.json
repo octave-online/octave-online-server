@@ -10,7 +10,7 @@
   "license": "AGPL-3.0",
   "private": true,
   "engines": {
-    "node": "22.x"
+    "node": "26.x"
   },
   "dependencies": {
     "async": "^1.5.2",

@@ -11,7 +11,7 @@
   "author": "Shane F. Carr",
   "license": "AGPL-3.0",
   "engines": {
-    "node": "22.x"
+    "node": "26.x"
   },
   "dependencies": {
     "@oo/shared": "file:../shared",
