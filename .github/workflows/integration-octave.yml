@@ -74,11 +74,12 @@ jobs:
     container: ${{ inputs.image || needs.image.outputs.image }}
     steps:
     - uses: actions/checkout@v7
+    # libatomic is needed by Node.js, which setup-node runs.
+    - name: Install system packages
+      run: dnf install -y git-daemon libatomic procps-ng redis
     - uses: actions/setup-node@v7
       with:
         node-version: 26.x
-    - name: Install Redis and git-daemon
-      run: dnf install -y git-daemon libatomic procps-ng redis
     - name: Install
       run: |
         (cd shared && npm ci)
