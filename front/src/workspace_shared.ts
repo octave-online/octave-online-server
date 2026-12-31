@@ -291,7 +291,7 @@ export class SharedWorkspace
 		Async.auto<BeginOctaveRequestAsyncAuto>({
 			user: (next) => {
 				if (this.shareKey && !this.user) {
-					User.findOne({ share_key: this.shareKey }, next);
+					User.findOne({ share_key: this.shareKey }).then((user) => next(null, user), next);
 				} else {
 					process.nextTick(() => {
 						next(null, this.user);
