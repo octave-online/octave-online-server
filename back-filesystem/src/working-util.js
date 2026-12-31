@@ -23,18 +23,35 @@
 const async = require("async");
 const fs = require("fs");
 const path = require("path");
-const mime = require("mime");
+const { Mime } = require("mime");
+const standardTypes = require("mime/types/standard.js").default;
+const otherTypes = require("mime/types/other.js").default;
 const charsetDetector = require("charset-detector");
 const Iconv = require("iconv").Iconv;
 const logger = require("@oo/shared").logger;
 const config = require("@oo/shared").config;
 const crypto = require("crypto");
 
-// Load extra MIME types
-mime.load(path.join(__dirname, "mime.types"));
+const mime = new Mime(standardTypes, otherTypes);
+mime.define({
+	// GNU Octave types
+	"text/x-octave": ["m"],
+	"application/x-octave-data": ["mat"],
+	"text/plain": ["octaverc"],
+	// Files of type text/* are opened in the editor.  Keep the types that mime 1.x had for these.
+	"text/hjson": ["hjson"],
+	"application/javascript": ["js", "mjs"],
+	"application/octet-stream": ["ged", "mdx", "shex", "spdx", "wgsl"]
+}, true);
 
 const ACCEPTABLE_MIME_REGEX = /^(text\/.*)$/;
 const UNACCEPTABLE_FILENAME_REGEX = /^(\..*|octave-\w+)$/;
+
+function lookupMimeType(filename) {
+	// The whole name counts as the extension if it has no dot.
+	const extension = filename.replace(/^.*[./\\]/, "");
+	return mime.getType(extension) || "application/octet-stream";
+}
 
 class WorkingUtil {
 	constructor(workDir, logMemo) {
@@ -142,7 +159,7 @@ class WorkingUtil {
 
 	_getFileInfo(filename, pathname, relname, stats, next) {
 		this._mlog.trace("Getting file info for", relname);
-		let _mime = mime.lookup(filename);
+		let _mime = lookupMimeType(filename);
 		if (ACCEPTABLE_MIME_REGEX.test(_mime)) {
 			if (stats.size > config.session.textFileSizeLimit) {
 				// This file is too big.  Do not perform any further processing on this file.
@@ -272,7 +289,7 @@ class WorkingUtil {
 			},
 			(buf, _next) => {
 				const base64data = buf.toString("base64");
-				const _mime = mime.lookup(filename);
+				const _mime = lookupMimeType(filename);
 				_next(null, base64data, _mime);
 			}
 		], next);

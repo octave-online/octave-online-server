@@ -17,7 +17,7 @@
     "debug-logger": "^0.4.1",
     "git-add-all-safe": "0.1.2",
     "iconv": "^3.0.1",
-    "mime": "^1.6.0",
+    "mime": "^4.1.2",
     "socketio-file-upload": "^0.4.8",
     "sprintf-js": "^1.1.3"
   }
