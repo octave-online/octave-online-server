@@ -26,6 +26,8 @@ import { test } from "node:test";
 
 import { ROOT } from "../../support/paths";
 
+// The path is only known at run time
+// eslint-disable-next-line @typescript-eslint/no-var-requires
 const { verifyRecaptcha } = require(path.join(ROOT, "front", "dist", "recaptcha"));
 
 const cases: [string, object, string[]][] = [
