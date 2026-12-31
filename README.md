@@ -117,6 +117,10 @@ To run the code as a service, you can install the systemd service provided in th
 
 You are welcome to send pull requests for consideration for addition to Octave Online Server.  Pull requests are not guaranteed to be accepted; if in doubt, you should open an issue to discuss your idea before spending time writing your pull request.
 
+### Code of Conduct and AI Policy
+
+See [octave-online/guidelines](https://github.com/octave-online/guidelines) for org-wide policies involving communication and usage of AI tools.
+
 ### Contributor License Agreement
 
 Like many projects distributed with copyleft licenses such as AGPL, contributors to Octave Online Server must sign a Contributor License Agreement (CLA).  The terms of the [Octave Online CLA](https://cla-assistant.io/octave-online/octave-online-server) are taken from [The Apache Software Foundation CLA](https://www.apache.org/licenses/contributor-agreements.html).  Having a CLA in place enables Octave Online Server to be distributed with alternate licensing schemes, including commercial licenses that help keep the project afloat.
@@ -205,7 +209,7 @@ Here are some critical user journeys that test a fairly wide cross-section of th
 1. Small interpreter features
 	1. Run a few lines of code and then run `clc`; it should clear all output from the console window
 	1. Run `doc fplot`; it should produce a working link
-	1. Run `char(randi(256, 1000, 1)' .- 1)`; it should print a nonsense string with a lot of replacement characters
+	1. Run `char(randi(256, 1000, 1)' - 1)`; it should print a nonsense string with a lot of replacement characters
 	1. Run `O = urlread("http://example.com")`; it should finish without error and print the HTML content of that page
 	1. Run `O = urlread("https://example.com")`; it should print the same HTML as the previous line (http vs https)
 	1. Run `O = urlread("http://cnn.com")`; it should print an error saying that the domain is not in the whitelist (unless you added that domain to your custom whitelist)

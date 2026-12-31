@@ -45,8 +45,11 @@ FROM $FULL_BASE_IMAGE
 # RUN hg clone --insecure -r 78c13a2594f3 http://hg.octave.org/octave
 
 ### 9.3 ###
+# RUN hg clone -r 5854a65df8f5 https://hg.savannah.gnu.org/hgweb/octave
+
+### 11.3 (tip of the stable branch, 28 commits after 11.3.0) ###
 # hg.octave.org fails partway through sending the history, so use Savannah.
-RUN hg clone -r 5854a65df8f5 https://hg.savannah.gnu.org/hgweb/octave
+RUN hg clone -r 9cd703bece3f https://hg.savannah.gnu.org/hgweb/octave
 
 RUN cd octave && \
 	./bootstrap && \
@@ -69,8 +72,13 @@ RUN cd octave && \
 ### 6.4.0 ###
 ### 7.0.1 ###
 ### 7.4 ###
+# RUN cd octave/.build && \
+# 	ICOTOOL=echo ../configure --disable-readline --disable-docs --without-qt --without-opengl
+
+### 11.3 ###
+# Note: cURL is not needed, because octave-oo sends URL requests over the JSON link.
 RUN cd octave/.build && \
-	ICOTOOL=echo ../configure --disable-readline --disable-docs --without-qt --without-opengl
+	ICOTOOL=echo ../configure --disable-readline --disable-docs --without-qt --without-opengl --without-curl
 
 # Build Octave
 # This is the slowest part of the Dockerfile

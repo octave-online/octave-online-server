@@ -20,7 +20,7 @@ Not covered:
 - GNU Octave itself, beyond the statements that the fake understands.
 - `session.implementation` values other than `unsafe`.  SELinux mode is a TODO.
 - Flavor mode.
-- The `options` of a `request-url` message (time limit, headers, password), because the Octave that CI runs drops them.  `../url-request-unit.js` tests how the request is built; nothing runs the time limit.
+- The `options` of a `request-url` message other than the time limit (headers, password).  `../url-request-unit.js` tests how the request is built, and *url.tst* in the Octave patches tests what Octave sends.
 - The front server.  *test/integration-front* covers it and its Socket.IO protocol, with the real back-master behind it.  Test new behaviour in both when both protocols carry it: a bug can hide when front and back make the same wrong assumption.
 
 ## Where things are

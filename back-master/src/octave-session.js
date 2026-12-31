@@ -567,7 +567,7 @@ class OctaveSession extends OnlineOffline {
 				if (content.bucket) {
 					if (!content.bucket.butype) {
 						this._log.error("butype not present in bucket", content);
-						content.butype = "readonly";
+						content.bucket.butype = "readonly";
 					}
 					this._sendMessageToFiles("bucket-info", {
 						id: content.bucket.bucket_id,
@@ -683,6 +683,8 @@ class OctaveSession extends OnlineOffline {
 		// Special post-processing of a few more events here
 		switch (name) {
 			case "request-input":
+				// The prompt can already be on its way when the output is paused.  Resume before ending the countdown, which resuming starts.
+				this._continueIfPaused();
 				this._endCountdown();
 				this.resetTimeout();
 				this._resetPayload();

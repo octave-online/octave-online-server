@@ -1,0 +1,143 @@
+# HG changeset patch
+# User Octave Online Team <webmaster@octave-online.net>
+# Date 1798504951 28800
+#      Mon Dec 28 16:42:31 2026 -0800
+# Branch stable
+# Node ID 70e7101aeed45bb83cedba774ed08bea7c694c23
+# Parent  51e3488029ea5ea9097928ad7f304638aca2d942
+test: use the server's new answers to file dialogs
+
+The known failures in dialogs.tst are now normal tests.
+
+🤖 Created using Claude Opus 5.6
+
+diff -r 51e3488029ea -r 70e7101aeed4 test/json-link/README.md
+--- a/test/json-link/README.md	Mon Dec 28 12:33:15 2026 -0800
++++ b/test/json-link/README.md	Mon Dec 28 16:42:31 2026 -0800
+@@ -121,7 +121,7 @@
+ | `output.tst` | `display-warning` fields (`id`, `message`, `formatted`); suppressing a warning by id; the `called from` backtrace on stderr for a warning raised inside a function; `display-exception` for plain errors, errors inside functions (with backtrace), parse errors and undefined functions; `clc` sends `clear-screen`; `doc` sends `show-doc`; `cd` sends `change-directory`. |
+ | `plot.tst` | `GNUTERM=svg` and plot destination 1; `show-static-plot` with `term = "svg"`, SVG content, and a `command_number` matching the prompt; multiple figures; `imagesc` with embedded PNG data; a small `--json-max-len` produces `message-too-long` and no plot. |
+ | `url.tst` | `urlread` GET and POST (`url`, a flat `param` list, `action`); `urlwrite` writes binary bytes exactly; a `[false, msg]` answer raises an error, or with three outputs returns the message instead; an invalid base64 answer reports `failed decoding base64`; `webread` and `webwrite` send the expected `action`; timeout, user agent, credentials and header fields are sent in `options`. |
+-| `dialogs.tst` | `questdlg`, `inputdlg` and `listdlg` with the server's fixed answers; `edit` of an existing `.m` file sends `edit-file` with the full path; `edit` of a new `.m` file sends `prompt-new-edit-file`, creates the file, then sends `edit-file`. |
++| `dialogs.tst` | `questdlg`, `inputdlg` and `listdlg` with the server's fixed answers; `uigetfile`, `uigetdir` and `uiputfile` are cancelled, unless `uiputfile` has a suggested name; `edit` of an existing `.m` file sends `edit-file` with the full path; `edit` of a new `.m` file sends `prompt-new-edit-file`, creates the file, then sends `edit-file`; `edit` of a new `.txt` file creates it. |
+ 
+ Single-process checks are in-file `%!` tests rather than tests here:
+ 
+@@ -130,15 +130,6 @@
+ - `libinterp/corefcn/input.cc`: `current_command_number`.
+ - `libinterp/corefcn/syscalls.cc`: `fork` is not available.
+ 
+-### Known failures (`%!xtest`)
+-
+-`dialogs.tst` has four `%!xtest` blocks: `uigetfile`, `uiputfile`, `uigetdir`,
+-and `edit newfile.txt`.  The server answers `file-dialog` with `[]`, and
+-`__event_manager_file_dialog__` in `libinterp/corefcn/event-manager.cc` then
+-calls `front ()` on an empty list.  These cases currently error, or leave no
+-file behind.  They become plain tests once that is fixed, either in Octave or
+-in the server's answer.
+-
+ ## Running
+ 
+ The whole suite, from the build directory:
+diff -r 51e3488029ea -r 70e7101aeed4 test/json-link/dialogs.tst
+--- a/test/json-link/dialogs.tst	Mon Dec 28 12:33:15 2026 -0800
++++ b/test/json-link/dialogs.tst	Mon Dec 28 16:42:31 2026 -0800
+@@ -47,40 +47,60 @@
+ %!   oo_stop (h);
+ %! end_unwind_protect
+ 
+-%!xtest
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
+ %! h = oo_start ("timeout", 20);
+ %! unwind_protect
+-%!   [h, ev] = oo_cmd (h, '[f, p] = uigetfile (); disp (ischar (f));');
++%!   [h, ev] = oo_cmd (h, '[f, p] = uigetfile (); printf ("F=%d P=%d\n", f, p);');
+ %!   names = cellfun (@(e) e.name, h.events, "UniformOutput", false);
+ %!   assert (! any (strcmp (names, "display-exception")));
++%!   [h, found] = oo_wait_stdout (h, 'F=0 P=0', 5);
++%!   assert (! isempty (found));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   [h, ev] = oo_cmd (h, 'p = uigetdir (); printf ("P=%d\n", p);');
++%!   names = cellfun (@(e) e.name, h.events, "UniformOutput", false);
++%!   assert (! any (strcmp (names, "display-exception")));
++%!   [h, found] = oo_wait_stdout (h, 'P=0', 5);
++%!   assert (! isempty (found));
+ %! unwind_protect_cleanup
+ %!   oo_stop (h);
+ %! end_unwind_protect
+ 
+-%!xtest
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
+ %! h = oo_start ("timeout", 20);
+ %! unwind_protect
+-%!   [h, ev] = oo_cmd (h, '[f, p] = uiputfile (); disp (ischar (f));');
++%!   [h, ev] = oo_cmd (h, '[f, p] = uiputfile (); printf ("F=%d P=%d\n", f, p);');
+ %!   names = cellfun (@(e) e.name, h.events, "UniformOutput", false);
+ %!   assert (! any (strcmp (names, "display-exception")));
++%!   [h, found] = oo_wait_stdout (h, 'F=0 P=0', 5);
++%!   assert (! isempty (found));
+ %! unwind_protect_cleanup
+ %!   oo_stop (h);
+ %! end_unwind_protect
+ 
+-%!xtest
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
+ %! h = oo_start ("timeout", 20);
+ %! unwind_protect
+-%!   [h, ev] = oo_cmd (h, 'p = uigetdir (); disp (ischar (p));');
++%!   [h, ev] = oo_cmd (h, '[f, p] = uiputfile ("*.mat", "Save", "a.mat"); printf ("F=%s P=%d\n", f, strcmp (p, [pwd "/"]));');
+ %!   names = cellfun (@(e) e.name, h.events, "UniformOutput", false);
+ %!   assert (! any (strcmp (names, "display-exception")));
++%!   [h, found] = oo_wait_stdout (h, 'F=a\.mat P=1', 5);
++%!   assert (! isempty (found));
+ %! unwind_protect_cleanup
+ %!   oo_stop (h);
+ %! end_unwind_protect
+ 
+-%!xtest
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
+ %! h = oo_start ("timeout", 20);
+ %! unwind_protect
+ %!   [h, ev] = oo_cmd (h, 'edit newfile.txt');
++%!   names = cellfun (@(e) e.name, h.events, "UniformOutput", false);
++%!   assert (! any (strcmp (names, "display-exception")));
+ %!   assert (exist (fullfile (h.cwd, "newfile.txt"), "file"), 2);
+ %! unwind_protect_cleanup
+ %!   oo_stop (h);
+diff -r 51e3488029ea -r 70e7101aeed4 test/json-link/oo_host.py
+--- a/test/json-link/oo_host.py	Mon Dec 28 12:33:15 2026 -0800
++++ b/test/json-link/oo_host.py	Mon Dec 28 16:42:31 2026 -0800
+@@ -36,10 +36,17 @@
+     "question-dialog": ("question-dialog-answer", ""),
+     "list-dialog": ("list-dialog-answer", [[], 0]),
+     "input-dialog": ("input-dialog-answer", []),
+-    "file-dialog": ("file-dialog-answer", []),
+ }
+ 
+ 
++def file_dialog_answer(content):
++    """The names, the folder and the filter number, as back-master sends them.
++    An empty name means that the user cancelled."""
++    if content["multimode"] == "create" and content["filename"]:
++        return [content["filename"], content["pathname"].rstrip("/") + "/", "1"]
++    return ["", "", "0"]
++
++
+ def b64(data):
+     return base64.b64encode(data).decode("ascii")
+ 
+@@ -229,6 +236,8 @@
+         if self.args.auto_answers and name in AUTO_ANSWERS:
+             answer_name, answer_value = AUTO_ANSWERS[name]
+             self.send_message(answer_name, answer_value)
++        elif self.args.auto_answers and name == "file-dialog":
++            self.send_message("file-dialog-answer", file_dialog_answer(msg[1]))
+ 
+     def read_pipe(self, which):
+         stream = self.proc.stdout if which == "stdout" else self.proc.stderr

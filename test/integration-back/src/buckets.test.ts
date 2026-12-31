@@ -57,3 +57,8 @@ test("a read-only bucket has the chosen files, and changes are not pushed", asyn
 test("changes to a project are pushed", async (stack) => {
 	assert.strictEqual(await change(stack, await create(stack, "project_owner", "editable")), "changed");
 });
+
+test("a bucket with no type is read-only", async (stack) => {
+	const { bucket_id } = await create(stack, "old_publisher", "editable");
+	assert.strictEqual(await change(stack, { bucket_id } as Bucket), "original");
+});

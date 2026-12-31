@@ -63,8 +63,7 @@ test("a user's time limit comes with the user", async (stack) => {
 	await client.waitForPrompt(3);
 });
 
-// Prints more than the user's limit, and keeps running.  Octave has to be busy when it is paused (octave-online/private#22),
-// and still be when the pause ends by itself.
+// Prints more than the user's limit, and keeps running.
 async function printTooMuch(stack: Stack, name: string, pause: number): Promise<Client> {
 	const { client } = await stack.session(testUser(name, { payloadLimit: 1000 }));
 	client.send("save", { filename: "verbose.m", content: `disp(repmat("x", 1, 2000))\npause(${pause})\ndisp("finished")\n` });
@@ -93,4 +92,19 @@ test("long output is stopped if it is not continued", async (stack) => {
 	await client.waitForOutput("stderr", "!!! PAYLOAD TOO LARGE !!!\n");
 	await assertUsable(client);
 	assert.ok(!client.output("stdout").includes("finished"));
+});
+
+// The prompt is already on its way when the output is paused.
+test("long output from a finished command does not hold up the next one", async (stack) => {
+	const { client } = await stack.session(testUser("late_user", { payloadLimit: 1000 }));
+	// Still running when the pause would have ended
+	client.send("save", { filename: "after.m", content: `pause(${(ACKNOWLEDGE_DELAY + 1000) / 1000})\ndisp("finished")\n` });
+	await client.waitFor("saved");
+	client.command("disp(repmat(\"x\", 1, 2000))");
+	await client.waitFor("payload-paused");
+	await client.waitForPrompt(2);
+	client.send("oo.acknowledge_payload");
+	client.command("after");
+	await client.waitForOutput("stdout", "finished\n");
+	assert.strictEqual(client.output("stderr"), "");
 });

@@ -33,11 +33,20 @@ const logger = require("@oo/shared").logger;
 const pstree = require("ps-tree");
 const fs = require("fs");
 const os = require("os");
+const path = require("path");
 const temp = require("temp");
 const OnlineOffline = require("@oo/shared").OnlineOffline;
 const Queue = require("@oo/shared").Queue;
 const onceMessage = require("@oo/shared").onceMessage;
 const FilesController = require("../../back-filesystem/src/controller");
+
+// The commit that this server was built from.  The build saves it; see containers/oo-back/cloudbuild.yaml.
+let VERSION = "unknown";
+try {
+	VERSION = fs.readFileSync(path.join(__dirname, "../../VERSION"), "utf-8").trim() || VERSION;
+} catch(err) {
+	// Not a packaged build
+}
 
 class SessionImpl extends OctaveSession {
 	constructor(sessCode, options) {
@@ -151,7 +160,8 @@ class HostProcessHandler extends ProcessHandler {
 			// glibc reserves address space for every thread that allocates memory.  Without this limit, Java's threads use up selinux.prlimit.addressSpace.
 			"env", "MALLOC_ARENA_MAX=2",
 			"env", "OO_SESSCODE="+this.sessCode,
-			"env", "OO_TIER="+this.options.tier
+			"env", "OO_TIER="+this.options.tier,
+			"env", "OO_VERSION="+VERSION
 		];
 
 		async.series([
