@@ -19,7 +19,7 @@
  */
 
 import Async = require("async");
-import BaseX = require("base-x");
+import BaseX from "base-x";
 import Hjson = require("hjson");
 import SocketIO = require("socket.io");
 import Uuid = require("uuid");
