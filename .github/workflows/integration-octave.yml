@@ -78,7 +78,7 @@ jobs:
       with:
         node-version: 26.x
     - name: Install Redis and git-daemon
-      run: dnf install -y git-daemon procps-ng redis
+      run: dnf install -y git-daemon libatomic procps-ng redis
     - name: Install
       run: |
         (cd shared && npm ci)

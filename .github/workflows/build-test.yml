@@ -16,10 +16,6 @@ jobs:
         npm ci
         (cd shared && npm ci)
         (cd test && npm ci)
-    # The tests block these libraries, and a failure to load them is only logged at run time
-    - name: Load the Google Cloud libraries
-      working-directory: shared
-      run: node -e 'require("./gcp")'
     - name: Test
       run: |
         (cd test && npm test)
@@ -27,6 +23,13 @@ jobs:
         CI: true
     - name: Lint
       run: npm run lint
+    # Production installs these optional libraries.  A failure to load them is only logged at run time.
+    # This is last, so that it doesn't change what is installed for the steps above.
+    - name: Load the Google Cloud libraries
+      working-directory: shared
+      run: |
+        npm ci --include=optional
+        node -e 'require("./gcp")'
 
   integration-front:
     runs-on: ubuntu-latest
