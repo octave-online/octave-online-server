@@ -16,7 +16,7 @@
   },
   "devDependencies": {
     "@oo/shared": "file:../shared",
-    "grunt": "^1.4.1",
+    "grunt": "^1.6.3",
     "grunt-contrib-copy": "^1.0.0",
     "grunt-contrib-requirejs": "^1.0.0",
     "grunt-contrib-stylus": "^1.2.0",
@@ -27,9 +27,9 @@
     "normalize-styl": "^8.0.1"
   },
   "dependencies": {
-    "bower": "^1.8.12",
-    "grunt-cli": "^1.4.3",
-    "socket.io-client": "^2.4.0",
-    "socketio-file-upload": "^0.4"
+    "bower": "^1.8.14",
+    "grunt-cli": "^1.5.0",
+    "socket.io-client": "^2.5.0",
+    "socketio-file-upload": "^0.4.8"
   }
 }
