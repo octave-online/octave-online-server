@@ -129,6 +129,8 @@ There are four containers that are intended to be built in sequence, each one de
 3. octave-pkg (build packages)
 4. octave-oo (build extensions for Octave Online Server)
 
+To move to a new version of GNU Octave, read [UPDATING-OCTAVE.md](UPDATING-OCTAVE.md).
+
 Example commands to build these four containers in sequence (**Note: You do not need to run these commands if you are using docker-compose**)
 
 ```bash
