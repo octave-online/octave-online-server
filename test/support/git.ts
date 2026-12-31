@@ -33,7 +33,7 @@ export class GitServer {
 	public createRepoPort = 0;
 	public procs: Proc[] = [];
 	public readonly env: NodeJS.ProcessEnv;
-	private root: string;
+	public readonly root: string;
 
 	constructor(dir: string) {
 		this.root = path.join(dir, "git");

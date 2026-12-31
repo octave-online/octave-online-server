@@ -33,6 +33,7 @@
 //   edit name.m       mkdir("name");       cd("name")       symlink("target", "name");
 //   for i = 1:3 ... end, on separate lines       name, which runs name.m       % comments
 
+import { execSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 
@@ -202,6 +203,8 @@ async function run(line: string): Promise<void> {
 		await edit(m[1]);
 	} else if ((m = /^mkdir\("(\w+)"\);$/.exec(statement))) {
 		fs.mkdirSync(m[1]);
+	} else if ((m = /^system\('([^']*)'\);$/.exec(statement))) {
+		execSync(m[1]);
 	} else if ((m = /^symlink\("([^"]*)", "([^"]*)"\);$/.exec(statement))) {
 		fs.symlinkSync(m[1], m[2]);
 	} else if ((m = /^cd\("(\w+)"\)$/.exec(statement))) {
