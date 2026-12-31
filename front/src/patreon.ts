@@ -22,7 +22,7 @@ import Crypto = require("crypto");
 
 import Async = require("async");
 import EasyNoPassword = require("easy-no-password");
-import SimpleOAuth2 = require("simple-oauth2");
+import { AuthorizationCode } from "simple-oauth2";
 
 import { config, logger } from "./shared_wrap";
 import { User, HydratedUser } from "./user_model";
@@ -59,7 +59,7 @@ interface PatreonRevokeAsyncAuto {
 
 const log = logger("patreon");
 
-const oauth2 = SimpleOAuth2.create({
+const oauth2 = new AuthorizationCode({
 	client: {
 		id: config.patreon.client_id,
 		secret: config.patreon.client_secret
@@ -123,7 +123,7 @@ export function phase1(req: any, res: any, next: any) {
 		}],
 		resolve: ["enp", "user", ({enp, user}, _next) => {
 			log.trace("Patreon phase 1", user.consoleText, req.session.id, enp);
-			const authorizationUri = oauth2.authorizationCode.authorizeURL({
+			const authorizationUri = oauth2.authorizeURL({
 				redirect_uri: config.patreon.redirect_url,
 				scope,
 				state: enp
@@ -169,13 +169,13 @@ export function phase2(req: any, res: any, next: any) {
 				res.redirect("/auth/failure");
 			} else {
 				log.trace("Patreon callback: valid state");
-				oauth2.authorizationCode.getToken({
+				oauth2.getToken({
 					redirect_uri: config.patreon.redirect_url,
 					code: req.query.code,
 					scope
 				}).then((result) => {
 					log.debug("Success getting token!");
-					_next(null, result);
+					_next(null, result.token);
 				}).catch((err) => {
 					log.debug("Failure getting token!", err);
 					_next(err);
@@ -232,8 +232,7 @@ export function phase2(req: any, res: any, next: any) {
 			}
 
 			// All good. Save the Patreon link to MongoDB.
-			const accessToken = oauth2.accessToken.create(tokenObject);
-			user.patreon = { oauth2: accessToken.token, ...patreonInfo };
+			user.patreon = { oauth2: tokenObject, ...patreonInfo };
 			user.save().then(() => {
 				if (patreonInfo.currently_entitled_tier) {
 					log.info("Linked account already pledged");
@@ -274,7 +273,7 @@ export function revoke(req: any, res: any, next: any) {
 			log.info("Patreon Revoke", user.consoleText);
 			// TODO: Figure out how to actually revoke the tokens on demand. They will eventually time out. The following code causes an error on the Patreon response: "The content-type is not JSON compatible"
 			/*
-			const accessToken = oauth2.accessToken.create(user.patreon.oauth2);
+			const accessToken = oauth2.createToken(user.patreon.oauth2);
 			accessToken.revokeAll().then(() => {
 				_next(null);
 			}).catch(_next);
