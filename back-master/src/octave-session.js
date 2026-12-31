@@ -65,6 +65,8 @@ class OctaveSession extends OnlineOffline {
 
 		this._octaveCwd = "";
 
+		this._pendingDialog = null;
+
 		this._redisQueue = new RedisQueue(sessCode);
 		this._redisQueue.on("message", this.sendMessage.bind(this));
 
@@ -110,6 +112,43 @@ class OctaveSession extends OnlineOffline {
 
 	interrupt() {
 		this._signal("SIGINT");
+	}
+
+	_cancelPendingDialog() {
+		if (!this._pendingDialog) return false;
+		const name = this._pendingDialog;
+		this._pendingDialog = null;
+		this._mlog.trace("Cancelling pending dialog:", name);
+		switch (name) {
+			case "message-dialog":
+				this._sendMessageToHost("message-dialog-answer", 0);
+				break;
+			case "question-dialog":
+				this._sendMessageToHost("question-dialog-answer", "");
+				break;
+			case "list-dialog":
+				this._sendMessageToHost("list-dialog-answer", [[], 0]);
+				break;
+			case "input-dialog":
+				this._sendMessageToHost("input-dialog-answer", []);
+				break;
+			case "file-dialog":
+				this._sendMessageToHost("file-dialog-answer", ["", "", "0"]);
+				break;
+			default:
+				this._log.warn("Unknown pending dialog type:", name);
+				return false;
+		}
+		return true;
+	}
+
+	_pauseForDialog(name) {
+		// Mirror request-input handling: Octave is blocked waiting for a user response.
+		this._continueIfPaused();
+		this._endCountdown();
+		this.resetTimeout();
+		this._resetPayload();
+		this._pendingDialog = name;
 	}
 
 	enqueueMessage(name, getData) {
@@ -513,7 +552,12 @@ class OctaveSession extends OnlineOffline {
 			// Messages requiring special handling
 			case "interrupt":
 				this._continueIfPaused();
-				this.interrupt();
+				if (this._pendingDialog) {
+					// Octave cannot be interrupted while waiting for a dialog answer.
+					this._cancelPendingDialog();
+				} else {
+					this.interrupt();
+				}
 				break;
 
 			case "oo.add_time":
@@ -596,14 +640,26 @@ class OctaveSession extends OnlineOffline {
 			case "request-url-answer":
 			case "confirm-shutdown-answer":
 			case "prompt-new-edit-file-answer":
+			case "debug-cd-or-addpath-error-answer":
+				this._sendMessageToHost(name, content);
+				break;
+
 			case "message-dialog-answer":
 			case "question-dialog-answer":
 			case "list-dialog-answer":
 			case "input-dialog-answer":
-			case "file-dialog-answer":
-			case "debug-cd-or-addpath-error-answer":
+			case "file-dialog-answer": {
+				const expected = name.replace(/-answer$/, "");
+				if (this._pendingDialog !== expected) {
+					this._mlog.debug("Ignoring dialog answer with no matching pending dialog:", name);
+					break;
+				}
+				this._pendingDialog = null;
+				this._startCountdown();
+				this.resetTimeout();
 				this._sendMessageToHost(name, content);
 				break;
+			}
 
 			// Unknown messages
 			default:
@@ -701,19 +757,15 @@ class OctaveSession extends OnlineOffline {
 				this._sendMessageToHost("prompt-new-edit-file-answer", true);
 				break;
 			case "message-dialog":
-				this._sendMessageToHost("message-dialog-answer", 0);
-				break;
 			case "question-dialog":
-				this._sendMessageToHost("question-dialog-answer", "");
-				break;
 			case "list-dialog":
-				this._sendMessageToHost("list-dialog-answer", [[],0]);
-				break;
 			case "input-dialog":
-				this._sendMessageToHost("input-dialog-answer", []);
-				break;
 			case "file-dialog":
-				this._sendMessageToHost("file-dialog-answer", this._getFileDialogAnswer(content));
+				if (this._pendingDialog) {
+					this._log.warn("Received dialog while another is pending; cancelling previous", { previous: this._pendingDialog, next: name });
+					this._cancelPendingDialog();
+				}
+				this._pauseForDialog(name);
 				break;
 			case "debug-cd-or-addpath-error":
 				this._sendMessageToHost("debug-cd-or-addpath-error-answer", 0);

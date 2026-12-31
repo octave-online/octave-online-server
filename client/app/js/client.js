@@ -700,6 +700,216 @@ define(["jquery", "knockout", "canvg", "base64", "js/download", "ace/ext/static_
 			}
 		},
 
+		// Octave dialog boxes (msgbox/questdlg/inputdlg/listdlg/uigetfile/uiputfile/uigetdir)
+		dialog: {
+			active: null,
+			_escape: function(value) {
+				return String(value == null ? "" : value);
+			},
+			_show: function(kind, data, renderBody, buttons) {
+				OctMethods.dialog.active = { kind: kind, data: data };
+				$("#oo_dialog_title").text(OctMethods.dialog._escape(data && (data.title || data.name) || ""));
+				var message = "";
+				if (data) {
+					if (typeof data.message === "string") message = data.message;
+					else if (typeof data.msg === "string") message = data.msg;
+					else if (Array.isArray(data.prompt)) message = data.prompt.join("\n");
+					else if (typeof data.prompt === "string") message = data.prompt;
+				}
+				$("#oo_dialog_message").text(message);
+				var $body = $("#oo_dialog_body");
+				$body.empty();
+				if (renderBody) renderBody($body, data || {});
+				var $buttons = $("#oo_dialog_buttons");
+				$buttons.empty();
+				(buttons || []).forEach(function(btn) {
+					var $b = $("<button type='button'></button>");
+					$b.text(btn.label);
+					$b.on("click", function() {
+						if (!OctMethods.dialog.active || OctMethods.dialog.active.kind !== kind) return;
+						btn.action();
+					});
+					$buttons.append($b);
+				});
+				$("#oo_dialog_overlay").addClass("oo-dialog-visible").show();
+			},
+			_close: function() {
+				OctMethods.dialog.active = null;
+				$("#oo_dialog_overlay").removeClass("oo-dialog-visible").hide();
+				$("#oo_dialog_title").text("");
+				$("#oo_dialog_message").text("");
+				$("#oo_dialog_body").empty();
+				$("#oo_dialog_buttons").empty();
+				OctMethods.prompt.focus();
+			},
+			_answer: function(name, value) {
+				OctMethods.socket.emit(name, value);
+				OctMethods.dialog._close();
+			},
+			cancelActive: function() {
+				var active = OctMethods.dialog.active;
+				if (!active) return false;
+				switch (active.kind) {
+					case "message-dialog":
+						OctMethods.dialog._answer("message-dialog-answer", 0);
+						return true;
+					case "question-dialog":
+						OctMethods.dialog._answer("question-dialog-answer", "");
+						return true;
+					case "list-dialog":
+						OctMethods.dialog._answer("list-dialog-answer", [[], 0]);
+						return true;
+					case "input-dialog":
+						OctMethods.dialog._answer("input-dialog-answer", []);
+						return true;
+					case "file-dialog":
+						OctMethods.dialog._answer("file-dialog-answer", ["", "", "0"]);
+						return true;
+					default:
+						OctMethods.dialog._close();
+						return true;
+				}
+			},
+			showMessage: function(data) {
+				data = data || {};
+				var ok = data.btn1 || "OK";
+				OctMethods.dialog._show("message-dialog", data, null, [
+					{ label: ok, action: function() { OctMethods.dialog._answer("message-dialog-answer", 1); } }
+				]);
+			},
+			showQuestion: function(data) {
+				data = data || {};
+				var buttons = [];
+				["btn1", "btn2", "btn3"].forEach(function(key) {
+					var label = data[key];
+					if (typeof label === "string" && label.length > 0) {
+						buttons.push({ label: label, action: function() { OctMethods.dialog._answer("question-dialog-answer", label); } });
+					}
+				});
+				if (buttons.length === 0) {
+					buttons.push({ label: "OK", action: function() { OctMethods.dialog._answer("question-dialog-answer", ""); } });
+				}
+				buttons.push({ label: "Cancel", action: function() { OctMethods.dialog._answer("question-dialog-answer", ""); } });
+				OctMethods.dialog._show("question-dialog", data, null, buttons);
+			},
+			showInput: function(data) {
+				data = data || {};
+				var prompts = Array.isArray(data.prompt) ? data.prompt : [data.prompt == null ? "" : String(data.prompt)];
+				var defaults = Array.isArray(data.defaults) ? data.defaults : [];
+				OctMethods.dialog._show("input-dialog", data, function($body) {
+					prompts.forEach(function(p, i) {
+						var $field = $("<div class='oo-dialog-field'></div>");
+						var id = "oo_dialog_input_" + i;
+						$field.append($("<label></label>").attr("for", id).text(String(p)));
+						$field.append($("<input type='text' />").attr("id", id).attr("data-index", i).val(defaults[i] == null ? "" : String(defaults[i])));
+						$body.append($field);
+					});
+				}, [
+					{ label: "OK", action: function() {
+						var values = [];
+						$("#oo_dialog_body input[type='text']").each(function() {
+							values.push($(this).val());
+						});
+						OctMethods.dialog._answer("input-dialog-answer", values);
+					} },
+					{ label: "Cancel", action: function() { OctMethods.dialog._answer("input-dialog-answer", []); } }
+				]);
+			},
+			showList: function(data) {
+				data = data || {};
+				var list = Array.isArray(data.list) ? data.list : [];
+				var mode = String(data.mode || "Single").toLowerCase();
+				var multiple = mode === "multiple";
+				var initial = Array.isArray(data.initial_value) ? data.initial_value : [];
+				OctMethods.dialog._show("list-dialog", data, function($body) {
+					var $field = $("<div class='oo-dialog-field'></div>");
+					if (Array.isArray(data.prompt)) {
+						data.prompt.forEach(function(line) {
+							$field.append($("<div></div>").text(String(line)));
+						});
+					}
+					var $select = $("<select></select>").attr("id", "oo_dialog_list");
+					if (multiple) $select.attr("multiple", "multiple");
+					list.forEach(function(item, i) {
+						var idx = i + 1;
+						var $opt = $("<option></option>").attr("value", String(idx)).text(String(item));
+						if (initial.indexOf(idx) !== -1) $opt.prop("selected", true);
+						$select.append($opt);
+					});
+					$field.append($select);
+					$body.append($field);
+				}, [
+					{ label: data.ok_string || "OK", action: function() {
+						var selected = [];
+						var val = $("#oo_dialog_list").val();
+						if (val == null) {
+							selected = [];
+						} else if (Array.isArray(val)) {
+							selected = val.map(function(v) { return parseInt(v, 10); }).filter(function(n) { return !isNaN(n); });
+						} else {
+							var n = parseInt(val, 10);
+							if (!isNaN(n)) selected = [n];
+						}
+						OctMethods.dialog._answer("list-dialog-answer", [selected, 1]);
+					} },
+					{ label: data.cancel_string || "Cancel", action: function() { OctMethods.dialog._answer("list-dialog-answer", [[], 0]); } }
+				]);
+			},
+			showFile: function(data) {
+				data = data || {};
+				var multimode = String(data.multimode || "off");
+				var isDir = multimode === "dir";
+				var isCreate = multimode === "create";
+				var filename = data.filename == null ? "" : String(data.filename);
+				var pathname = data.pathname == null ? "" : String(data.pathname);
+				OctMethods.dialog._show("file-dialog", data, function($body) {
+					if (!isDir) {
+						var $f = $("<div class='oo-dialog-field'></div>");
+						$f.append($("<label></label>").attr("for", "oo_dialog_file_name").text(isCreate ? "File name (save as):" : "File name:"));
+						$f.append($("<input type='text' />").attr("id", "oo_dialog_file_name").val(filename));
+						$body.append($f);
+					}
+					var $p = $("<div class='oo-dialog-field'></div>");
+					$p.append($("<label></label>").attr("for", "oo_dialog_file_path").text(isDir ? "Directory:" : "Folder:"));
+					$p.append($("<input type='text' />").attr("id", "oo_dialog_file_path").val(pathname));
+					$body.append($p);
+					var filters = Array.isArray(data.filter) ? data.filter : [];
+					if (filters.length > 0) {
+						var $fl = $("<div class='oo-dialog-field'></div>");
+						$fl.append($("<label></label>").attr("for", "oo_dialog_file_filter").text("Filter:"));
+						var $sel = $("<select></select>").attr("id", "oo_dialog_file_filter");
+						filters.forEach(function(f, i) {
+							var label;
+							if (Array.isArray(f)) {
+								label = (f[1] ? String(f[1]) + " (" + String(f[0]) + ")" : String(f[0]));
+							} else {
+								label = String(f);
+							}
+							$sel.append($("<option></option>").attr("value", String(i + 1)).text(label));
+						});
+						$fl.append($sel);
+						$body.append($fl);
+					}
+				}, [
+					{ label: "OK", action: function() {
+						var name = isDir ? "" : ($("#oo_dialog_file_name").val() || "");
+						var dir = $("#oo_dialog_file_path").val() || "";
+						var filterIndex = $("#oo_dialog_file_filter").val() || "1";
+						if (isDir) {
+							// uigetdir expects directory in the name slot (Qt returns [dir, dir, "1"]-ish);
+							// use the directory field as the selected name and keep folder.
+							name = dir;
+						}
+						// Normalize directory to end with / when non-empty
+						if (dir && dir.charAt(dir.length - 1) !== "/") dir = dir + "/";
+						if (isDir && name && name.charAt(name.length - 1) !== "/") name = name + "/";
+						OctMethods.dialog._answer("file-dialog-answer", [name, dir, String(filterIndex)]);
+					} },
+					{ label: "Cancel", action: function() { OctMethods.dialog._answer("file-dialog-answer", ["", "", "0"]); } }
+				]);
+			}
+		},
+
 		// Prompt Callback Funcions
 		promptListeners: {
 			command: function(){
@@ -733,6 +943,10 @@ define(["jquery", "knockout", "canvg", "base64", "js/download", "ace/ext/static_
 			signal: function(){
 				// Trigger both a signal and an empty command upstream.  The empty command will sometimes help if, for any reason, the "prompt" message was lost in transit.
 				// This could be slightly improved by adding the empty command elsewhere in the stack, to reduce the number of packets that need to be sent.
+				if (OctMethods.dialog && OctMethods.dialog.active) {
+					// Server will cancel the pending dialog on interrupt; close UI immediately.
+					OctMethods.dialog._close();
+				}
 				OctMethods.socket.signal();
 				OctMethods.socket.command("");
 				anal.sigint();
@@ -933,6 +1147,11 @@ define(["jquery", "knockout", "canvg", "base64", "js/download", "ace/ext/static_
 				socket.on("change-directory", OctMethods.socketListeners.changeDirectory);
 				socket.on("edit-file", OctMethods.socketListeners.editFile);
 				socket.on("payload-paused", OctMethods.socketListeners.payloadPaused);
+				socket.on("message-dialog", OctMethods.socketListeners.messageDialog);
+				socket.on("question-dialog", OctMethods.socketListeners.questionDialog);
+				socket.on("list-dialog", OctMethods.socketListeners.listDialog);
+				socket.on("input-dialog", OctMethods.socketListeners.inputDialog);
+				socket.on("file-dialog", OctMethods.socketListeners.fileDialog);
 			},
 			data: function(data){
 				switch(data.type){
@@ -1283,6 +1502,31 @@ define(["jquery", "knockout", "canvg", "base64", "js/download", "ace/ext/static_
 				setTimeout(function(){
 					OctMethods.console.writeError("\n" + oo_translations["console.payload#alert"] + "\n");
 				}, parseInt("105!config.session.payloadMessageDelay"));
+			},
+			messageDialog: function(data){
+				OctMethods.prompt.endCountdown();
+				OctMethods.prompt.setReadOnly(true);
+				OctMethods.dialog.showMessage(data || {});
+			},
+			questionDialog: function(data){
+				OctMethods.prompt.endCountdown();
+				OctMethods.prompt.setReadOnly(true);
+				OctMethods.dialog.showQuestion(data || {});
+			},
+			listDialog: function(data){
+				OctMethods.prompt.endCountdown();
+				OctMethods.prompt.setReadOnly(true);
+				OctMethods.dialog.showList(data || {});
+			},
+			inputDialog: function(data){
+				OctMethods.prompt.endCountdown();
+				OctMethods.prompt.setReadOnly(true);
+				OctMethods.dialog.showInput(data || {});
+			},
+			fileDialog: function(data){
+				OctMethods.prompt.endCountdown();
+				OctMethods.prompt.setReadOnly(true);
+				OctMethods.dialog.showFile(data || {});
 			},
 			init: function(){
 				// Regular session or shared session?

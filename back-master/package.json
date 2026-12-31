@@ -3,7 +3,9 @@
   "version": "0.0.0",
   "description": "Spawns Octave sessions and passes messages",
   "main": "app.js",
-  "scripts": {},
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
   "author": "Octave Online LLC",
   "license": "AGPL-3.0",
   "private": true,
