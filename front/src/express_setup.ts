@@ -229,11 +229,11 @@ export function init(buildData: BuildData){
 			next();
 			/**/
 		}, function(req, res, next) {
-			Passport.authenticate("local", function(err, user, /* info, status */) {
+			Passport.authenticate("local", function(err: any, user: any, /* info, status */) {
 				if (err) return next(err);
 				if (!user) return res.redirect("/auth/incorrect?s=" + encodeURIComponent(req.body && req.body.s));
 				// Since we overrode the Passport callback function, we need to manually call res.logIn().
-				req.logIn(user, {}, function(err) {
+				req.logIn(user, function(err) {
 					if (err) return next(err);
 					// Administrative user, first sign-in; generate default fields
 					if (user && !user.parametrized) {
