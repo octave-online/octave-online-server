@@ -27,51 +27,109 @@ const mlog = require("./logger")("redis-util:minor");
 const config = require("./config");
 // const log = require("./logger")("redis-util");
 
-const PORT = config.redis.port;
-const HOSTNAME = config.redis.hostname;
-const OPTIONS = config.redis.options;
+// The options are the ones of node-redis 3, which existing config files use.
+function clientOptions() {
+	const { auth_pass, password, auth_user, user, db, tls, ...unsupported } = config.redis.options || {};
+	if (Object.keys(unsupported).length) {
+		throw new Error("Unsupported options in redis.options: " + Object.keys(unsupported).join(", "));
+	}
+	const socket = { host: config.redis.hostname, port: Number(config.redis.port) };
+	return {
+		socket: tls ? { ...tls, ...socket, tls: true } : socket,
+		username: auth_user || user,
+		password: auth_pass || password,
+		database: db,
+		// RESP3, the default, needs Redis 6 or newer.
+		RESP: 2,
+		// By default, a command fails after 5 seconds, including while it waits for the connection.
+		commandOptions: { timeout: undefined },
+	};
+}
+
+// A command of the mock never completes.
+const pending = () => new Promise(() => {});
 
 /* eslint-disable no-unused-vars -- `...args` are currently unused in most of the functions. */
 class MockRedisClient extends EventEmitter {
-	psubscribe(name, ...args) {
-		mlog.trace("Ignoring psubscribe:", name);
+	pSubscribe(name, ...args) {
+		mlog.trace("Ignoring pSubscribe:", name);
+		return pending();
 	}
 	subscribe(name, ...args) {
 		mlog.trace("Ignoring subscribe:", name);
+		return pending();
+	}
+	scriptLoad(name, ...args) {
+		mlog.trace("Ignoring scriptLoad:", name);
+		return pending();
+	}
+	evalSha(name, ...args) {
+		mlog.trace("Ignoring evalSha:", name);
+		return pending();
+	}
+	eval(name, ...args) {
+		mlog.trace("Ignoring eval:", name);
+		return pending();
+	}
+	get(name, ...args) {
+		mlog.trace("Ignoring get:", name);
+		return pending();
+	}
+	del(name, ...args) {
+		mlog.trace("Ignoring del:", name);
+		return pending();
+	}
+	publish(name, ...args) {
+		mlog.trace("Ignoring publish:", name);
+		return pending();
+	}
+	zAdd(name, ...args) {
+		mlog.trace("Ignoring zAdd:", name);
+		return pending();
+	}
+	zRem(name, ...args) {
+		mlog.trace("Ignoring zRem:", name);
+		return pending();
+	}
+	hGet(name, ...args) {
+		mlog.trace("Ignoring hGet:", name);
+		return pending();
+	}
+	hSet(name, ...args) {
+		mlog.trace("Ignoring hSet:", name);
+		return pending();
+	}
+	set(name, ...args) {
+		mlog.trace("Ignoring set:", name);
+		return pending();
+	}
+	expire(name, ...args) {
+		mlog.trace("Ignoring expire:", name);
+		return pending();
+	}
+	rename(name, ...args) {
+		mlog.trace("Ignoring rename:", name);
+		return pending();
+	}
+	lPush(name, ...args) {
+		mlog.trace("Ignoring lPush:", name);
+		return pending();
+	}
+	brPopLPush(name, ...args) {
+		mlog.trace("Ignoring brPopLPush:", name);
+		return pending();
 	}
 	multi() {
 		mlog.trace("Ignoring multi");
 		return new MockRedisClient();
 	}
-	send_command(name, ...args) {
-		mlog.trace("Ignoring send_command:", name);
-	}
-	del(name, ...args) {
-		mlog.trace("Ignoring del:", name);
-	}
-	publish(name, ...args) {
-		mlog.trace("Ignoring publish:", name);
-	}
-	zadd(name, ...args) {
-		mlog.trace("Ignoring zadd:", name);
-	}
-	zrem(name, ...args) {
-		mlog.trace("Ignoring zrem:", name);
-	}
-	hget(name, ...args) {
-		mlog.trace("Ignoring hget:", name);
-	}
-	hset(name, ...args) {
-		mlog.trace("Ignoring hset:", name);
-	}
-	set(name, ...args) {
-		mlog.trace("Ignoring set:", name);
-	}
-	expire(name, ...args) {
-		mlog.trace("Ignoring expire:", name);
-	}
 	exec() {
 		mlog.trace("Ignoring exec");
+		return pending();
+	}
+	close() {
+		mlog.trace("Ignoring close");
+		return pending();
 	}
 }
 /* eslint-enable no-unused-vars */
@@ -80,7 +138,10 @@ let createClient;
 if (config.redis.hostname) {
 	createClient = () => {
 		mlog.debug("Connecting to Redis");
-		return redis.createClient(PORT, HOSTNAME, OPTIONS);
+		const client = redis.createClient(clientOptions());
+		// Commands are queued until the connection is ready.  Connection errors are also "error" events.
+		client.connect().catch((err) => log.trace("Could not connect to Redis:", err));
+		return client;
 	};
 } else {
 	log.warn("Redis is disabled; using mock");

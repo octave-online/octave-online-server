@@ -27,22 +27,21 @@ const shared = require("@oo/shared");
 test("queue boost moves a session ahead by the whole boost", (t) => {
 	const zadds = [];
 	const multi = {
-		zadd: (...args) => zadds.push(args),
-		hset: () => multi,
+		zAdd: (...args) => zadds.push(args),
+		hSet: () => multi,
 		set: () => multi,
-		exec: () => {},
 	};
 	const fake = {
 		_ensureNotSubscribed: () => {},
 		_client: { multi: () => multi },
-		_handleError: () => {},
+		_exec: () => {},
 	};
 	const before = Date.now();
 	shared.RedisMessenger.prototype._putSessCode.call(fake, "sess", 60000, "chan", {});
 	const after = Date.now();
 
 	t.is(zadds.length, 1);
-	const score = zadds[0][1];
+	const { score } = zadds[0][1];
 	// A boost of 60000 milliseconds means the session sorts as if it joined a minute earlier.
 	t.true(score >= before - 60000 && score <= after - 60000, `score ${score} is ${before - score} ms before now`);
 });

@@ -20,10 +20,11 @@
 
 "use strict";
 
+const crypto = require("crypto");
 const EventEmitter = require("events");
+const { MultiErrorReply } = require("redis");
 const logger = require("./logger");
 const redisUtil = require("./redis-util");
-const Scripto = require("redis-scripto2");
 const path = require("path");
 const uuid = require("uuid");
 const fs = require("fs");
@@ -35,7 +36,7 @@ class RedisMessenger extends EventEmitter {
 		super();
 		this._client = redisUtil.createClient();
 		this._subscribed = false;
-		this._scriptManager = null;
+		this._scripts = null;
 		this.id = uuid.v4().substr(0, 8);  // For logging
 		this._log = logger("redis-messenger:" + this.id);
 		this._mlog = logger("redis-messenger:" + this.id + ":minor");
@@ -46,33 +47,31 @@ class RedisMessenger extends EventEmitter {
 		this._client.on("end", () => {
 			this._log.trace("Redis connection ended");
 		});
-		this._client.on("reconnecting", (info) => {
-			this._log.trace("Redis reconnecting:", info);
-			this._log.debug("FYI: Subscription set:", this._client.subscription_set);
+		this._client.on("reconnecting", () => {
+			this._log.trace("Redis reconnecting");
 		});
-		this._client.on("ready", (info) => {
-			this._log.trace("Redis ready:", info);
+		this._client.on("ready", () => {
+			this._log.trace("Redis ready");
 		});
 	}
 
 	// PUBLIC METHODS
 
 	enableSessCodeScriptsSync() {
-		this._makeScriptManager();
-		this._scriptManager.loadFromFile("get-sesscode", path.join(__dirname, "lua/get-sesscode.lua"));
+		this._addScripts({
+			"get-sesscode": fs.readFileSync(path.join(__dirname, "lua/get-sesscode.lua"), "utf8")
+		});
 		return this;
 	}
 
 	enableOtScriptsSync() {
-		this._makeScriptManager();
-
 		let otApplyScript = fs.readFileSync(path.join(__dirname, "lua/ot.lua"), "utf8");
 		otApplyScript += fs.readFileSync(path.join(__dirname, "lua/ot_apply.lua"), "utf8");
 		otApplyScript = otApplyScript.replace(/function/g, "local function");
 
 		let otSetScript = fs.readFileSync(path.join(__dirname, "lua/ot_set.lua"), "utf8");
 
-		this._scriptManager.load({
+		this._addScripts({
 			"ot-apply": otApplyScript,
 			"ot-set": otSetScript
 		});
@@ -80,9 +79,11 @@ class RedisMessenger extends EventEmitter {
 		return this;
 	}
 
-	_makeScriptManager() {
-		if (!this._scriptManager) {
-			this._scriptManager = new Scripto(this._client);
+	_addScripts(sources) {
+		for (const [memo, source] of Object.entries(sources)) {
+			const sha = crypto.createHash("sha1").update(source).digest("hex");
+			this._scripts = { ...this._scripts, [memo]: { source, sha } };
+			this._client.scriptLoad(source).catch(this._handleError.bind(this));
 		}
 	}
 
@@ -92,7 +93,7 @@ class RedisMessenger extends EventEmitter {
 		let channel = redisUtil.chan.input(sessCode);
 		let messageString = this._serializeMessage(name, content);
 
-		this._client.publish(channel, messageString);
+		this._client.publish(channel, messageString).catch(this._handleError.bind(this));
 	}
 
 	subscribeToInput() {
@@ -107,7 +108,7 @@ class RedisMessenger extends EventEmitter {
 		let channel = redisUtil.chan.output(sessCode);
 		let messageString = this._serializeMessage(name, content);
 
-		this._client.publish(channel, messageString);
+		this._client.publish(channel, messageString).catch(this._handleError.bind(this));
 	}
 
 	subscribeToOutput() {
@@ -130,13 +131,13 @@ class RedisMessenger extends EventEmitter {
 		let time = new Date().valueOf() - millisecondBoost;
 
 		let multi = this._client.multi();
-		multi.zadd(channel, time, sessCode);
+		multi.zAdd(channel, { score: time, value: sessCode });
 		// NOTE: For backwards compatibilty, this field is called "user" instead of "content"
-		multi.hset(redisUtil.chan.session(sessCode), "user", JSON.stringify(content));
-		multi.hset(redisUtil.chan.session(sessCode), "live", "false");
-		multi.set(redisUtil.chan.input(sessCode), time);
-		multi.set(redisUtil.chan.output(sessCode), time);
-		multi.exec(this._handleError.bind(this));
+		multi.hSet(redisUtil.chan.session(sessCode), "user", JSON.stringify(content));
+		multi.hSet(redisUtil.chan.session(sessCode), "live", "false");
+		multi.set(redisUtil.chan.input(sessCode), String(time));
+		multi.set(redisUtil.chan.output(sessCode), String(time));
+		this._exec(multi);
 	}
 
 	getSessCode(next) {
@@ -172,9 +173,9 @@ class RedisMessenger extends EventEmitter {
 		multi.del(redisUtil.chan.input(sessCode));
 		multi.del(redisUtil.chan.output(sessCode));
 		// For efficiency, zrem the key from needsOctave. However, the key could be in a needs-flavor channel. That case is handled in get-sesscode.lua.
-		multi.zrem(redisUtil.chan.needsOctave, sessCode);
+		multi.zRem(redisUtil.chan.needsOctave, sessCode);
 		multi.publish(channel, JSON.stringify(message));
-		multi.exec(this._handleError.bind(this));
+		this._exec(multi);
 	}
 
 	subscribeToDestroyD() {
@@ -196,7 +197,7 @@ class RedisMessenger extends EventEmitter {
 		multi.del(redisUtil.chan.input(sessCode));
 		multi.del(redisUtil.chan.output(sessCode));
 		multi.publish(channel, JSON.stringify(message));
-		multi.exec(this._handleError.bind(this));
+		this._exec(multi);
 	}
 
 	subscribeToDestroyU() {
@@ -210,14 +211,14 @@ class RedisMessenger extends EventEmitter {
 	setLive(sessCode) {
 		this._ensureNotSubscribed();
 
-		this._client.hset(redisUtil.chan.session(sessCode), "live", "true");
+		this._client.hSet(redisUtil.chan.session(sessCode), "live", "true").catch(this._handleError.bind(this));
 		this.touchOutput(sessCode);
 	}
 
 	isValid(sessCode, next) {
 		this._ensureNotSubscribed();
 
-		this._client.hget(redisUtil.chan.session(sessCode), "live", next);
+		this._callback(this._client.hGet(redisUtil.chan.session(sessCode), "live"), next);
 	}
 
 	touchInput(sessCode, short) {
@@ -228,7 +229,7 @@ class RedisMessenger extends EventEmitter {
 		const multi = this._client.multi();
 		multi.expire(redisUtil.chan.session(sessCode), timeout/1000);
 		multi.expire(redisUtil.chan.input(sessCode), timeout/1000);
-		multi.exec(this._handleError.bind(this));
+		this._exec(multi);
 	}
 
 	touchOutput(sessCode) {
@@ -237,14 +238,14 @@ class RedisMessenger extends EventEmitter {
 		const multi = this._client.multi();
 		multi.expire(redisUtil.chan.session(sessCode), config.redis.expire.timeout/1000);
 		multi.expire(redisUtil.chan.output(sessCode), config.redis.expire.timeout/1000);
-		multi.exec(this._handleError.bind(this));
+		this._exec(multi);
 	}
 
 	touchWorkspace(wsId) {
 		this._ensureNotSubscribed();
 
 		// TODO: Should these "expire" calls on intervals be buffered and sent to the server in batches, both here and above?
-		this._client.expire(redisUtil.chan.wsSess(wsId), config.redis.expire.timeout/1000, this._handleError.bind(this));
+		this._client.expire(redisUtil.chan.wsSess(wsId), config.redis.expire.timeout/1000).catch(this._handleError.bind(this));
 	}
 
 	touchOtDoc(docId) {
@@ -253,7 +254,7 @@ class RedisMessenger extends EventEmitter {
 		const multi = this._client.multi();
 		multi.expire(redisUtil.chan.otCnt(docId), config.ot.document_expire.timeout/1000);
 		multi.expire(redisUtil.chan.otDoc(docId), config.ot.document_expire.timeout/1000);
-		multi.exec(this._handleError.bind(this));
+		this._exec(multi);
 	}
 
 	subscribeToExpired() {
@@ -283,7 +284,7 @@ class RedisMessenger extends EventEmitter {
 			priority
 		};
 
-		this._client.publish(channel, JSON.stringify(message), this._handleError.bind(this));
+		this._client.publish(channel, JSON.stringify(message)).catch(this._handleError.bind(this));
 	}
 
 	replyToRebootRequest(id, response) {
@@ -305,7 +306,7 @@ class RedisMessenger extends EventEmitter {
 			response
 		};
 
-		this._client.publish(channel, JSON.stringify(message), this._handleError.bind(this));
+		this._client.publish(channel, JSON.stringify(message)).catch(this._handleError.bind(this));
 	}
 
 	subscribeToRebootRequests() {
@@ -333,7 +334,7 @@ class RedisMessenger extends EventEmitter {
 			data
 		});
 
-		this._client.publish(channel, messageString, this._handleError.bind(this));
+		this._client.publish(channel, messageString).catch(this._handleError.bind(this));
 	}
 
 	subscribeToWorkspaceMsgs() {
@@ -346,7 +347,7 @@ class RedisMessenger extends EventEmitter {
 
 	getWorkspaceSessCode(wsId, next) {
 		this._ensureNotSubscribed();
-		this._client.get(redisUtil.chan.wsSess(wsId), next);
+		this._callback(this._client.get(redisUtil.chan.wsSess(wsId)), next);
 	}
 
 	setWorkspaceSessCode(wsId, newSessCode, oldSessCode, next) {
@@ -355,7 +356,10 @@ class RedisMessenger extends EventEmitter {
 		// Perform a Compare-And-Swap operation (this is oddly not
 		// in core Redis, so a Lua script is required)
 		const casScript = "local k=redis.call(\"GET\",KEYS[1]); if k==false or k==ARGV[2] then redis.call(\"SET\",KEYS[1],ARGV[1]); return {true,ARGV[1]}; end; return {false,k};";
-		this._client.eval(casScript, 1, redisUtil.chan.wsSess(wsId), newSessCode, oldSessCode || "-", next);
+		this._callback(this._client.eval(casScript, {
+			keys: [redisUtil.chan.wsSess(wsId)],
+			arguments: [newSessCode, oldSessCode || "-"]
+		}), next);
 	}
 
 	otMsg(docId, obj) {
@@ -364,7 +368,7 @@ class RedisMessenger extends EventEmitter {
 		const channel = redisUtil.chan.otSub(docId);
 		const messageString = JSON.stringify(obj);
 
-		this._client.publish(channel, messageString, this._handleError.bind(this));
+		this._client.publish(channel, messageString).catch(this._handleError.bind(this));
 	}
 
 	subscribeToOtMsgs() {
@@ -383,7 +387,7 @@ class RedisMessenger extends EventEmitter {
 		multi.rename(redisUtil.chan.otDoc(oldDocId), redisUtil.chan.otDoc(newDocId));
 		multi.rename(redisUtil.chan.otSub(oldDocId), redisUtil.chan.otSub(newDocId));
 		multi.rename(redisUtil.chan.otCnt(oldDocId), redisUtil.chan.otCnt(newDocId));
-		multi.exec(this._handleError.bind(this));
+		this._exec(multi);
 	}
 
 	destroyOtDoc(docId) {
@@ -394,18 +398,19 @@ class RedisMessenger extends EventEmitter {
 		multi.del(redisUtil.chan.otDoc(docId));
 		multi.del(redisUtil.chan.otSub(docId));
 		multi.del(redisUtil.chan.otCnt(docId));
-		multi.exec(this._handleError.bind(this));
+		this._exec(multi);
 	}
 
 	loadOtDoc(docId, next) {
 		const multi = this._client.multi();
 		multi.get(redisUtil.chan.otCnt(docId));
 		multi.get(redisUtil.chan.otDoc(docId));
-		multi.exec((err, res) => {
-			if (err) return next(err);
+		multi.exec().then((res) => {
 			const rev = Number(res[0]) || -1;
 			const content = res[1] || "";
-			next(err, rev, content);
+			next(null, rev, content);
+		}, (err) => {
+			next(err);
 		});
 	}
 
@@ -446,7 +451,8 @@ class RedisMessenger extends EventEmitter {
 	}
 
 	close() {
-		this._client.end(true);
+		// Not open: already closed, or the mock
+		if (this._client.isOpen) this._client.destroy();
 	}
 
 	// PRIVATE METHODS
@@ -457,15 +463,14 @@ class RedisMessenger extends EventEmitter {
 
 		this._log.trace("Subscribing to channel:", channel);
 
-		this._client.subscribe(channel);
-		this._client.on("message", (channel, message) => {
+		this._subscription = this._client.subscribe(channel, (message) => {
 			try {
 				let obj = JSON.parse(message);
 				this.emit("_message", obj);
 			} catch (err) {
 				this._handleError(err);
 			}
-		});
+		}).catch(this._handleError.bind(this));
 		return this;
 	}
 
@@ -478,8 +483,7 @@ class RedisMessenger extends EventEmitter {
 
 		const regex = new RegExp(`^${chanFn("([^:]+)")}$`);
 
-		this._client.psubscribe(pattern);
-		this._client.on("pmessage", (pattern, channel, message) => {
+		this._subscription = this._client.pSubscribe(pattern, (message, channel) => {
 			const match = regex.exec(channel);
 			if (!match) {
 				this._log.error("pmessage result does not match regex", pattern, channel);
@@ -492,7 +496,7 @@ class RedisMessenger extends EventEmitter {
 			} catch (err) {
 				this._handleError(err);
 			}
-		});
+		}).catch(this._handleError.bind(this));
 		return this;
 	}
 
@@ -502,24 +506,32 @@ class RedisMessenger extends EventEmitter {
 
 		this._log.trace("Subscribing to expiring keys");
 
-		this._client.subscribe("__keyevent@0__:expired");
-		this._client.on("message", (channel, message) => {
+		this._subscription = this._client.subscribe("__keyevent@0__:expired", (message, channel) => {
 			this._mlog.trace("Received expire message", channel, message);
 			const match = /^oo:\w+:(\w+)$/.exec(message);
 			if (match) {
 				this._log.trace("Matched sesscode in expire message");
 				this.emit("_message", match[1], message);
 			}
-		});
+		}).catch(this._handleError.bind(this));
 	}
 
 	_runScript(memo, keys, args, next) {
 		this._ensureNotSubscribed();
-		if (!this._scriptManager) throw new Error("Need to enable scripts first");
+		if (!this._scripts) throw new Error("Need to enable scripts first");
 
 		this._mlog.trace("Running script:", memo);
 
-		this._scriptManager.run(memo, keys, args, next);
+		const { source, sha } = this._scripts[memo];
+		const options = {
+			keys,
+			arguments: args.map((arg) => typeof arg === "number" ? String(arg) : arg)
+		};
+		const result = this._client.evalSha(sha, options).catch((err) => {
+			if (!err.message.startsWith("NOSCRIPT")) throw err;
+			return this._client.eval(source, options);
+		});
+		this._callback(result, next);
 	}
 
 	_serializeMessage(name, content) {
@@ -573,10 +585,13 @@ class RedisMessenger extends EventEmitter {
 
 		// Upload the attachment along with an expire time
 		let multi = client.multi();
-		multi.lpush(channel, contentString);
+		multi.lPush(channel, contentString);
 		multi.expire(channel, config.redis.expire.timeout/1000);
-		multi.exec((err) => {
-			client.quit();
+		multi.exec().then(() => {
+			this._quit(client);
+			next(null);
+		}, (err) => {
+			this._quit(client);
 			next(err);
 		});
 	}
@@ -589,13 +604,29 @@ class RedisMessenger extends EventEmitter {
 		client.on("error", this._handleError.bind(this));
 
 		// Download the attachment
-		client.brpoplpush(channel, channel, config.redis.expire.timeout/1000, (err, response) => {
-			client.quit();
-			if (response) {
-				next(err, response);
-			} else {
-				next(err, JSON.stringify(null));
-			}
+		client.brPopLPush(channel, channel, config.redis.expire.timeout/1000).then((response) => {
+			this._quit(client);
+			next(null, response || JSON.stringify(null));
+		}, (err) => {
+			this._quit(client);
+			next(err, JSON.stringify(null));
+		});
+	}
+
+	// Closes the connection after the pending replies have arrived
+	_quit(client) {
+		client.close().catch(this._handleError.bind(this));
+	}
+
+	_callback(promise, next) {
+		promise.then((result) => next(null, result), (err) => next(err));
+	}
+
+	_exec(multi) {
+		multi.exec().catch((err) => {
+			// The other commands of the transaction have run.  For example, not every key that changeOtDocId renames exists.
+			if (err instanceof MultiErrorReply) return;
+			this._handleError(err);
 		});
 	}
 

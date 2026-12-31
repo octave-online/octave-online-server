@@ -21,7 +21,7 @@
 // Plays the front server's role over Redis, as front/src/back_server_handler.ts does.
 
 import { randomBytes } from "crypto";
-import { EventEmitter, once } from "events";
+import { EventEmitter } from "events";
 import * as path from "path";
 
 import { Client } from "../../../support/recorder";
@@ -46,7 +46,7 @@ type GetData = (next: (err: Error|null, data: any) => void) => void;
 
 // The declarations in shared/index.d.ts do not say what these methods take.
 interface Messenger extends EventEmitter {
-	_client: EventEmitter;
+	_subscription: Promise<void>;
 	subscribeToOutput(): this;
 	subscribeToDestroyU(): this;
 	putSessCode(sessCode: string, millisecondBoost: number, content: object): void;
@@ -107,7 +107,7 @@ export class Front {
 		this.sender = messenger();
 		this.output = messenger().subscribeToOutput();
 		this.destroyU = messenger().subscribeToDestroyU();
-		await Promise.all([once(this.output._client, "psubscribe"), once(this.destroyU._client, "subscribe")]);
+		await Promise.all([this.output._subscription, this.destroyU._subscription]);
 
 		this.output.on("message", (sessCode: string, name: string, getData: GetData) => {
 			const session = this.sessions.get(sessCode);
