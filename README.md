@@ -117,6 +117,10 @@ To run the code as a service, you can install the systemd service provided in th
 
 You are welcome to send pull requests for consideration for addition to Octave Online Server.  Pull requests are not guaranteed to be accepted; if in doubt, you should open an issue to discuss your idea before spending time writing your pull request.
 
+### Code of Conduct and AI Policy
+
+See [octave-online/guidelines](https://github.com/octave-online/guidelines) for org-wide policies involving communication and usage of AI tools.
+
 ### Contributor License Agreement
 
 Like many projects distributed with copyleft licenses such as AGPL, contributors to Octave Online Server must sign a Contributor License Agreement (CLA).  The terms of the [Octave Online CLA](https://cla-assistant.io/octave-online/octave-online-server) are taken from [The Apache Software Foundation CLA](https://www.apache.org/licenses/contributor-agreements.html).  Having a CLA in place enables Octave Online Server to be distributed with alternate licensing schemes, including commercial licenses that help keep the project afloat.
