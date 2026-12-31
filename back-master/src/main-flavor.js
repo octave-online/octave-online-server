@@ -49,7 +49,7 @@ function start(globals, next) {
 
 function startConnectionAcceptLoop(globals, next) {
 	let { sessionManager, redisScriptHandler, personality } = globals;
-	async.during(
+	async.whilst(
 		(_next) => {
 			if (!ACCEPT_CONS) return _next(null, false);
 			async.waterfall([

@@ -442,12 +442,11 @@ class OctaveSession extends OnlineOffline {
 				});
 				_next(null, session);
 			},
-			// NOTE: In Async 1.5.x, the version used here, the argument order is (_next, results), but in Async 2.x, the argument order changed to (results, _next).
-			"session_create": ["tmpdir", "session", (_next, results) => {
+			"session_create": ["tmpdir", "session", (results, _next) => {
 				this._mlog.trace("Creating session for bucket");
 				results.session.create(_next, results.tmpdir);
 			}],
-			"session_init": ["session_create", (_next, results) => {
+			"session_init": ["session_create", (results, _next) => {
 				this._mlog.trace("Initializing session for bucket");
 				onceMessage(results.session, "filelist", _next);
 				results.session.sendMessage("bucket-info", {
@@ -455,7 +454,7 @@ class OctaveSession extends OnlineOffline {
 					readonly: false
 				});
 			}],
-			"write_files": ["read_files", "session_init", (_next, results) => {
+			"write_files": ["read_files", "session_init", (results, _next) => {
 				this._mlog.trace("Writing files for bucket");
 				let jobId = uuid.v4();
 				onceMessage(results.session, "multi-binary-saved:" + jobId, (err, data) => {
@@ -468,18 +467,18 @@ class OctaveSession extends OnlineOffline {
 					base64datas: results.read_files
 				});
 			}],
-			"commit": ["write_files", (_next, results) => {
+			"commit": ["write_files", (results, _next) => {
 				this._mlog.trace("Committing files for bucket");
 				onceMessage(results.session, "committed", _next);
 				results.session.sendMessage("commit", {
 					comment: "Scripted bucket creation: " + bucketId
 				});
 			}],
-			"destroy_session": ["commit", (_next, results) => {
+			"destroy_session": ["commit", (results, _next) => {
 				this._mlog.trace("Destroying session for bucket");
 				results.session.destroy(_next);
 			}],
-			"destroy_tmpdir": ["destroy_session", (_next, results) => {
+			"destroy_tmpdir": ["destroy_session", (results, _next) => {
 				this._mlog.trace("Destroying working dir bucket");
 				child_process.exec(`rm -rf ${results.tmpdir}`, _next);
 			}]

@@ -190,7 +190,7 @@ function doGracefulExit() {
 	async.series([
 		(_next) => {
 			async.whilst(
-				() => { return sessionManager.numActiveSessions() > 0; },
+				(next) => { next(null, sessionManager.numActiveSessions() > 0); },
 				(next) => { setTimeout(next, config.maintenance.pauseDuration); },
 				_next
 			);

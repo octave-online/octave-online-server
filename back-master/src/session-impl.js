@@ -78,11 +78,11 @@ class SessionImpl extends OctaveSession {
 					_next(err);
 				});
 			},
-			"files": ["cfs", (_next) => {
+			"files": ["cfs", (results, _next) => {
 				this._mlog.trace("Requesting creation of file manager process");
 				this._filesSession.create(_next, this._dataDir);
 			}],
-			"host": ["cfs", (_next) => {
+			"host": ["cfs", (results, _next) => {
 				this._mlog.trace("Requesting creation of Octave host process");
 				this._hostSession.create(_next, this._dataDir);
 			}]
@@ -102,15 +102,15 @@ class SessionImpl extends OctaveSession {
 				this._mlog.trace("Requesting to commit changes to Git");
 				this._commit("Scripted user file commit", silent(/Out of time/, _next));
 			},
-			"host": ["commit", (_next) => {
+			"host": ["commit", (results, _next) => {
 				this._mlog.trace("Requesting termination of Octave host process");
 				this._hostSession.destroy(_next);
 			}],
-			"files": ["commit", (_next) => {
+			"files": ["commit", (results, _next) => {
 				this._mlog.trace("Requesting termination of file manager process");
 				this._filesSession.destroy(_next);
 			}],
-			"cfs": ["host", "files", (_next) => {
+			"cfs": ["host", "files", (results, _next) => {
 				this._mlog.trace("Requesting deletion of capped file system");
 				this._cfs.destroy(_next);
 			}]
@@ -213,7 +213,7 @@ class HostProcessHandler extends ProcessHandler {
 				// We need to get the octave-cli PID for signalling, because sandbox handles signals strangely.
 				this.octavePID = null;
 				async.whilst(
-					() => { return !this.octavePID && this._state !== "DESTROYED"; },
+					(__next) => { __next(null, !this.octavePID && this._state !== "DESTROYED"); },
 					(__next) => {
 						async.waterfall([
 							(___next) => {

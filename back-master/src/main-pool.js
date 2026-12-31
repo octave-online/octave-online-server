@@ -108,7 +108,7 @@ function startMaintenanceLoop(globals, next) {
 				(__next) => {
 					sessionManager.disablePool();
 					async.whilst(
-						() => { return sessionManager.numActiveSessions() > 0; },
+						(next) => { next(null, sessionManager.numActiveSessions() > 0); },
 						(__next) => { maintenanceTimer = setTimeout(__next, config.maintenance.pauseDuration); },
 						__next
 					);
