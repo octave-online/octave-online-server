@@ -50,6 +50,9 @@ const UNACCEPTABLE_FILENAME_REGEX = /^(\..*|octave-\w+)$/;
 function lookupMimeType(filename) {
 	// The whole name counts as the extension if it has no dot.
 	const extension = filename.replace(/^.*[./\\]/, "");
+	// getType() parses its argument again, which could find an extension in a name
+	// that still has a dot here (one with a line break before the dot).
+	if (/[./\\]/.test(extension)) return "application/octet-stream";
 	return mime.getType(extension) || "application/octet-stream";
 }
 
