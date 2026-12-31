@@ -30,9 +30,5 @@ loader._resolveFilename = function(request: string, ...args: unknown[]) {
 	if (request.startsWith("@google-cloud/") || request === "gcp-metadata") {
 		throw Object.assign(new Error(`Cannot find module '${request}' (blocked in tests)`), { code: "MODULE_NOT_FOUND" });
 	}
-	// A native module, used only for logging, that does not compile on Node 22
-	if (request === "@sematext/gc-stats") {
-		return require.resolve("./gc-stats-stub");
-	}
 	return resolveFilename.call(this, request, ...args);
 };

@@ -45,7 +45,7 @@ steps:
     - -c
     - |
       # Install dependencies, including Node.js
-      dnf module install -y nodejs:18/common &&
+      dnf module install -y nodejs:26/common &&
       yum install -y gcc-c++ make python3 &&
       npm config set prefix /workspace &&
       [[ $? == 0 ]] || exit $?;  # exit if failure
@@ -84,7 +84,7 @@ timeout: 7200s
 
 # Save the tar.gz package to storage
 substitutions:
-  _OUTPUT_FILENAME: oo_back_snapshot_rocky9_node18.tar.gz
+  _OUTPUT_FILENAME: oo_back_snapshot_rocky9_node26.tar.gz
 artifacts:
   objects:
     location: gs://artifacts.octave-online.appspot.com/objects/oo-back/

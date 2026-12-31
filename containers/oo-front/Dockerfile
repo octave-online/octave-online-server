@@ -20,7 +20,7 @@
 # BOILERPLATE #
 ###############
 
-FROM node:18
+FROM node:26
 WORKDIR /root
 
 # Install oo-front

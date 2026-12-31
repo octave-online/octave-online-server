@@ -27,11 +27,11 @@ const MessageTranslator = require("./src/message-translator");
 const RedisMessenger = require("@oo/shared").RedisMessenger;
 const SessionManager = require("./src/session-manager");
 const config = require("@oo/shared").config;
-const gcStats = (require("@sematext/gc-stats"))();
 const fs = require("fs");
 const path = require("path");
 const async = require("async");
 const http = require("http");
+const { PerformanceObserver } = require("perf_hooks");
 
 process.stdout.write("Process ID: " + process.pid + "\n");
 process.stderr.write("Process ID: " + process.pid + "\n");
@@ -144,9 +144,11 @@ sessionManager.on("destroy-u", (sessCode, reason) => {
 	redisMessenger.destroyU(sessCode, reason);
 });
 
-gcStats.on("stats", (stats) => {
-	mlog.trace(`Garbage Collected (type ${stats.gctype}, ${stats.pause/1e6} ms)`);
-});
+new PerformanceObserver((list) => {
+	for (const entry of list.getEntries()) {
+		mlog.trace(`Garbage Collected (type ${entry.detail.kind}, ${entry.duration} ms)`);
+	}
+}).observe({ entryTypes: ["gc"] });
 
 const healthServer = http.createServer((req, res) => {
 	if (sessionManager.isHealthy()) {

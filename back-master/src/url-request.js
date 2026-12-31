@@ -46,7 +46,7 @@ function isStringPairs(value) {
 }
 
 function parseUrl(str) {
-	// For an invalid port, url.parse() prints a warning that contains the whole URL, including any password.
+	// url.parse() prints a deprecation warning, and on some versions of Node.js that warning contains the whole URL, including any password.
 	const noDeprecation = process.noDeprecation;
 	if (!noDeprecation) process.noDeprecation = true;
 	try {
@@ -69,7 +69,13 @@ function build(content, { urlreadPatterns, urlreadMaxTimeout }) {
 	if (!isPlainObject(content)) return "Invalid URL request";
 	if (typeof content.url !== "string") return "Invalid URL request: url must be a string";
 
-	const urlObj = parseUrl(content.url);
+	// The message of a url.parse() error can contain the whole URL, including any password.
+	let urlObj;
+	try {
+		urlObj = parseUrl(content.url);
+	} catch(err) {
+		return "Invalid URL";
+	}
 
 	// Check if the hostname is legal
 	if (urlObj.hostname === null) {

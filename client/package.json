@@ -12,7 +12,7 @@
   "author": "Octave Online LLC",
   "license": "AGPL-3.0",
   "engines": {
-    "node": "18.x"
+    "node": "26.x"
   },
   "devDependencies": {
     "@oo/shared": "file:../shared",

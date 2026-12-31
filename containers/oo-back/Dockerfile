@@ -25,7 +25,7 @@ VOLUME \
 	/tmp
 
 # Install dependencies, including Node.js
-RUN dnf module install -y nodejs:18/common
+RUN dnf module install -y nodejs:26/common
 RUN dnf install -y gcc-c++ make python3
 RUN npm config set prefix /workspace
 
