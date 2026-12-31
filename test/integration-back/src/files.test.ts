@@ -19,7 +19,11 @@
  */
 
 import * as assert from "assert";
+import { execFileSync } from "child_process";
 import { createHash } from "crypto";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
 
 import { testUser } from "./support/front";
 import { useStack } from "./support/stack";
@@ -85,4 +89,36 @@ test("a file too large for one Redis message goes both ways", async (stack) => {
 	await client.waitFor("saved");
 	client.send("binary", { filename: "large.txt" });
 	assert.strictEqual((await client.waitFor("binary")).base64data, base64(content));
+});
+
+test("a Git repository inside the user's files is not saved, and its settings are ignored", async (stack) => {
+	const user = testUser("nesting_user");
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oo-nested-git-"));
+	const marker = path.join(dir, "marker");
+	const git = (...args: string[]) => execFileSync("git", ["-C", dir, "-c", "user.name=u", "-c", "user.email=u@u", ...args], { env: stack.git.env }).toString("utf-8");
+	const { client } = await stack.session(user);
+	const commit = async () => {
+		client.send("commit", { comment: "test" });
+		assert.strictEqual((await client.waitFor("committed")).success, true);
+	};
+
+	client.command(`system('git init -q sub && cd sub && echo x > f && git add f && git -c user.name=u -c user.email=u@u commit -qm i && git config core.fsmonitor "touch ${marker}; false" && mkdir ../fifo && mkfifo ../fifo/.gitignore');`);
+	await client.waitForPrompt(2);
+	client.send("save", { filename: "a.m", content: "1" });
+	await client.waitFor("saved");
+	await commit();
+	// Nothing has changed, but the nested repository is still untracked
+	await commit();
+
+	// The server gets a submodule in another way, and the next commit merges and removes it
+	git("clone", "-q", path.join(stack.git.root, "repos", `${user.parametrized}.git`), ".");
+	git("update-index", "--add", "--cacheinfo", `160000,${git("rev-parse", "HEAD").trim()},sub`);
+	git("commit", "-qm", "nested");
+	git("push", "-q", "origin", "master");
+	await commit();
+
+	git("pull", "-q");
+	assert.strictEqual(git("ls-files"), "a.m\n");
+	assert.strictEqual(fs.existsSync(marker), false, "git ran a command from the nested repository");
+	fs.rmSync(dir, { recursive: true });
 });

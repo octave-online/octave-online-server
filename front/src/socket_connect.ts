@@ -26,6 +26,7 @@ import Uuid = require("uuid");
 
 import { BackServerHandler } from "./back_server_handler";
 import { Bucket, IBucket } from "./bucket_model";
+import { validateClientMessage } from "./client_messages";
 import { logger, ILogger, gcp } from "./shared_wrap";
 import { FlavorRecord } from "./flavor_record_model";
 import { IDestroyable, IWorkspace } from "./utils";
@@ -34,10 +35,17 @@ import { SharedWorkspace } from "./workspace_shared";
 import { User, HydratedUser } from "./user_model";
 import { sendZipArchive } from "./email";
 
+const log = logger("socket-handler");
+
 const TOKEN_REGEX = /^\w*$/;
 const SHORTLINK_REGEX = /^[\p{L}\p{Nd}_-]{5,}$/u;
 
 const Base58 = BaseX("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz");
+
+// Doesn't refer to a SocketHandler, so it can't keep one in memory
+function onSocketError(err: unknown): void {
+	log.warn("Socket error:", err);
+}
 
 interface ISocketCustom extends SocketIO.Socket {
 	handler: SocketHandler;
@@ -112,7 +120,7 @@ export class SocketHandler implements IDestroyable {
 			// 2. Process init data from client and load bucket info
 			raw_init: (next) => {
 				this.socket.once("init", (data) => {
-					next(null, data);
+					next(null, validateClientMessage("init", data));
 				});
 			},
 			init: ["user", "raw_init", ({user, raw_init}, next) => {
@@ -278,6 +286,8 @@ export class SocketHandler implements IDestroyable {
 
 	private unlisten(): void {
 		this.socket.removeAllListeners();
+		// An "error" event that nothing listens for ends the process, and the client can send one, even just after it disconnects.
+		this.socket.on("error", onSocketError);
 		this.back.removeAllListeners();
 		this.back.unsubscribe();
 		if (this.workspace) {
@@ -317,8 +327,11 @@ export class SocketHandler implements IDestroyable {
 
 	// When the client sends a message (data from downstream)
 	private onDataD(obj: any): void {
-		const name: string = obj.data[0] || "";
-		const data: any|null = obj.data[1] || null;
+		// The client can send an event named "*", so even obj may not be what we expect.
+		if (!Array.isArray(obj?.data)) return;
+		const name: string = obj.data[0];
+		const data = validateClientMessage(name, obj.data[1]);
+		if (!data) return;
 
 		// Check for name matches
 		switch(name){

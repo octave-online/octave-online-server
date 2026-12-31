@@ -180,7 +180,13 @@ export class OtDocument extends EventEmitter {
 			|| typeof obj.rev === "undefined")
 			return;
 
-		const op = Ot.TextOperation.fromJSON(obj.op);
+		let op: Ot.ITextOperation;
+		try {
+			op = Ot.TextOperation.fromJSON(obj.op);
+		} catch(err) {
+			this._log.warn("Invalid operation:", err);
+			return;
+		}
 		this.receiveOperation(obj.rev, op);
 	};
 

@@ -96,7 +96,8 @@ class CappedFileSystem extends OnlineOffline {
 				this._mlog.trace("Mounting file system...");
 				const imgFileName = path.join(this._tmpdir, IMG_FILE_NAME);
 				const imgMntDir = path.join(this._tmpdir, IMG_MNT_DIR);
-				child_process.execFile("sudo", ["mount", "-o", "loop,rw", imgFileName, imgMntDir], (err, stdout, stderr) => {
+				// Octave can create symlinks here.  Without nosymfollow (Linux 5.10 or newer), the file manager would follow them out of the sandbox.
+				child_process.execFile("sudo", ["mount", "-o", "loop,rw,nosymfollow", imgFileName, imgMntDir], (err, stdout, stderr) => {
 					if (stderr) err = new Error(stderr);
 					if (!err) this._cleanups.unshift((__next) => {
 						this._mlog.trace("Unmounting file system...");

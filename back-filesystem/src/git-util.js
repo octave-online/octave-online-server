@@ -24,13 +24,16 @@ const async = require("async");
 const child_process = require("child_process");
 const logger = require("@oo/shared").logger;
 const config = require("@oo/shared").config;
+const gitAddAllSafe = require("git-add-all-safe").getStaticBinaryPath();
 const silent = require("@oo/shared").silent;
 
 class GitUtil {
 	constructor(gitDir, logMemo) {
 		this._log = logger(`git-util:${logMemo}`);
 		this._mlog = logger(`git-util:${logMemo}:minor`);
-		this.execOptions = { cwd: gitDir };
+		this.execOptions = { cwd: gitDir, timeout: config.git.commitTimeLimit };
+		// For commands that talk to the Git server, which can take any amount of time
+		this.remoteExecOptions = { cwd: gitDir };
 		this.readonly = false;
 		this._initialized = false;
 		// TODO: Prevent multiple git operations from taking place simultaneously.
@@ -120,7 +123,7 @@ class GitUtil {
 			(_next) => {
 				// Perform a shallow clone to avoid wasting time and resources downloading old refs from the server
 				// This command can fail silently for the case when the remote repo is empty
-				child_process.execFile("git", ["fetch", "--depth=1"], this.execOptions, silent(/no matching remote head/, _next));
+				child_process.execFile("git", ["fetch", "--depth=1", "--no-recurse-submodules"], this.remoteExecOptions, silent(/no matching remote head/, _next));
 			},
 			(_next) => {
 				// Resolve merge conflicts by committing all the conflicts into the repository, and let the user manually fix the conflict next time the log in.
@@ -134,7 +137,7 @@ class GitUtil {
 			(_next) => {
 				// Push the changes up
 				// This command can fail silently for the case when the local branch "master" is empty
-				child_process.execFile("git", ["push", "origin", "master"], this.execOptions, silent(/src refspec master does not match any/, _next));
+				child_process.execFile("git", ["push", "origin", "master"], this.remoteExecOptions, silent(/src refspec master does not match any/, _next));
 			},
 			(_next) => {
 				this._mlog.debug("Finished pull-push");
@@ -152,7 +155,7 @@ class GitUtil {
 			(_next) => {
 				// Perform a shallow clone to avoid wasting time and resources downloading old refs from the server
 				// This command can fail silently for the case when the remote repo is empty
-				child_process.execFile("git", ["fetch", "--depth=1"], this.execOptions, silent(/no matching remote head/, _next));
+				child_process.execFile("git", ["fetch", "--depth=1", "--no-recurse-submodules"], this.remoteExecOptions, silent(/no matching remote head/, _next));
 			},
 			(_next) => {
 				child_process.execFile("git", this._gitConfigArgs().concat(["merge", "origin/master"]), this.execOptions, silent(/not something we can merge/, _next));
@@ -167,7 +170,12 @@ class GitUtil {
 	_commit(message, next) {
 		async.series([
 			(_next) => {
-				child_process.execFile("git", ["add", "--all"], this.execOptions, _next);
+				// "git add --all" would add a repository inside the user's files as a submodule, and later git commands would run commands from its settings.  See https://github.com/octave-online/git-add-all-safe
+				child_process.execFile(gitAddAllSafe, ["--remove-gitlinks"], this.execOptions, (err, stdout, stderr) => {
+					// Warnings contain file names, of which there can be any number
+					if (stderr) this._log.warn(stderr.slice(0, 4096));
+					_next(err);
+				});
 			},
 			// Remove the following check since the new "capped file system" should take care of this for us
 			// (_next) => {
@@ -177,7 +185,8 @@ class GitUtil {
 			(_next) => {
 				// This command can safely fail silently for the case when there are no files to commit (in that case, the error is empty)
 				// Note that specifying --author here does not seem to work; I have to do -c ... instead
-				child_process.execFile("git", this._gitConfigArgs().concat(["commit", "-m", message]), this.execOptions, silent(/nothing to commit/, _next).stdout);
+				// Looking for untracked files would hang on a .gitignore that is a FIFO
+				child_process.execFile("git", this._gitConfigArgs().concat(["commit", "--untracked-files=no", "-m", message]), this.execOptions, silent(/nothing to commit/, _next).stdout);
 			}
 		], next);
 	}

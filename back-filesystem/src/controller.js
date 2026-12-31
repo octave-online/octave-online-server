@@ -388,6 +388,11 @@ class FilesController extends EventEmitter {
 
 			// Send remaining messages to the fakeSocket
 			default: {
+				// The upload library uses the ID as a property name, so "__proto__" would change every array in this process.  It allocates as many bytes as a numeric content says.
+				if (typeof content.id !== "number" || !["string", "undefined"].includes(typeof content.content)) {
+					this._log.warn("Ignoring invalid message:", name);
+					break;
+				}
 				this.fakeSocket.trigger(name, content);
 				break;
 			}

@@ -333,7 +333,13 @@ class FilesControllerHandler extends OnlineOffline {
 	}
 
 	_flush() {
-		this.controller.receiveMessage.apply(this.controller, this._messageQueue.dequeue());
+		const message = this._messageQueue.dequeue();
+		// An exception here would end the process, and with it everyone's sessions.
+		try {
+			this.controller.receiveMessage.apply(this.controller, message);
+		} catch(err) {
+			this._log.error("Could not handle message:", message[0], err);
+		}
 	}
 }
 

@@ -199,6 +199,11 @@ class WorkingUtil {
 	}
 
 	saveFile(filename, value, next) {
+		// Node.js throws an exception for these.  In a callback below, that would end the process.
+		if (String(filename).includes("\0") || (typeof value !== "string" && !Buffer.isBuffer(value))) {
+			return process.nextTick(next, new Error("Invalid file name or content"));
+		}
+
 		// Create backup of file in memory in case there are any I/O errors
 		async.waterfall([
 			(_next) => {

@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@oo/shared": "file:../shared",
+    "ajv": "^8.21.0",
     "async": "^3.1.0",
     "base-x": "^3.0.8",
     "bcrypt": "^5.0.0",

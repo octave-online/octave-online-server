@@ -3,6 +3,10 @@ Octave Online Server: Back Server, Filesystem Utilities
 
 This directory contains the source code dealing with the filesystem for the Octave Online Server back server.  It also contains scripts for interacting with the Git file server.
 
+## git-add-all-safe
+
+The back server stages users' files with [git-add-all-safe](https://github.com/octave-online/git-add-all-safe) instead of `git add --all`, which lets a user run commands through a Git repository placed among their files.  `npm ci` installs it, with a binary for Linux on x86_64 and arm64.
+
 ## Git File Server
 
 The subdirectory *git* contains files for running a Git file server for Octave Online Server.
