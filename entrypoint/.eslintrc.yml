@@ -1,0 +1,4 @@
+rules:
+  # Allow console.log
+  no-console:
+    - off
