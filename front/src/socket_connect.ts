@@ -26,7 +26,7 @@ import Uuid = require("uuid");
 
 import { BackServerHandler } from "./back_server_handler";
 import { Bucket, IBucket } from "./bucket_model";
-import { validateClientMessage } from "./client_messages";
+import { ClientMessageValidator } from "./client_messages";
 import { logger, ILogger, gcp } from "./shared_wrap";
 import { FlavorRecord } from "./flavor_record_model";
 import { IDestroyable, IWorkspace } from "./utils";
@@ -84,6 +84,7 @@ export class SocketHandler implements IDestroyable {
 	public destroyed = false;
 
 	private _log: ILogger;
+	private messageValidator: ClientMessageValidator;
 
 	public static onConnection(socket: SocketIO.Socket) {
 		const handler = new SocketHandler(socket);
@@ -94,6 +95,7 @@ export class SocketHandler implements IDestroyable {
 		// Set up the socket
 		this.socket = socket as ISocketCustom;
 		this._log = logger("socker-handler:" + socket.id);
+		this.messageValidator = new ClientMessageValidator(socket.id);
 		this._log.info("New Connection", this.socket.handshake.address);
 		this.socket.emit("init");
 
@@ -121,7 +123,7 @@ export class SocketHandler implements IDestroyable {
 			// 2. Process init data from client and load bucket info
 			raw_init: (next) => {
 				this.socket.once("init", (data) => {
-					next(null, validateClientMessage("init", data));
+					next(null, this.messageValidator.validate("init", data));
 				});
 			},
 			init: ["user", "raw_init", ({user, raw_init}, next) => {
@@ -332,7 +334,7 @@ export class SocketHandler implements IDestroyable {
 		// The client can send an event named "*", so even obj may not be what we expect.
 		if (!Array.isArray(obj?.data)) return;
 		const name: string = obj.data[0];
-		const data = validateClientMessage(name, obj.data[1]);
+		const data = this.messageValidator.validate(name, obj.data[1]);
 		if (!data) return;
 
 		// Check for name matches
