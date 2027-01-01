@@ -212,7 +212,7 @@ class HostProcessHandler extends ProcessHandler {
 				// We need to get the octave-cli PID for signalling, because sandbox handles signals strangely.
 				this.octavePID = null;
 				async.whilst(
-					(__next) => { __next(null, !this.octavePID && this._state !== "DESTROYED"); },
+					(__next) => { __next(null, !this.octavePID); },
 					(__next) => {
 						async.waterfall([
 							(___next) => {
@@ -224,6 +224,8 @@ class HostProcessHandler extends ProcessHandler {
 								pstree(this._spwn.pid, ___next);
 							},
 							(children, ___next) => {
+								// ps can still have listed a process that has exited since
+								if (!this._spwn) return ___next(new Error("Process exited prematurely"));
 								let child = children.find((_child) => { return /octave-cli/.test(_child.COMMAND); });
 								if (child) {
 									this.octavePID = child.PID;

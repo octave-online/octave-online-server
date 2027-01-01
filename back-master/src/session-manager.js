@@ -173,7 +173,7 @@ class SessionManager extends EventEmitter {
 
 		// Pull from the pool
 		const localCode = Object.keys(this._pool[poolTier] || {})[0];
-		// The pool can run out between the request for a session and its arrival
+		// The tier may not be enabled on this server, such as "_maxima" on a pool server
 		if (!localCode) throw new Error("No pool session for tier: " + tier);
 		this._online[remoteCode] = this._pool[poolTier][localCode];
 		delete this._pool[poolTier][localCode];
