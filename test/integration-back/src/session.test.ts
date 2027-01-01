@@ -56,6 +56,15 @@ test("exit ends the session", async (stack) => {
 	assert.strictEqual(await client.waitFor("destroy-u"), "Shell Exited");
 });
 
+test("a session whose Octave exits is cleaned up without errors", async (stack) => {
+	const { client } = await stack.session();
+	client.command("exit");
+	await stack.back.waitForOutput(/Session successfully destroyed: Shell Exited/);
+	// Anything logged during the cleanup has arrived once the server has done more work.
+	await stack.session();
+	assert.doesNotMatch(stack.back.output, /Unexpected state: DESTROYED/);
+});
+
 // Pool servers have no sessions for the "_maxima" tier, which a user can be given in the database.
 test("a session that cannot be started does not stop the server", async (stack) => {
 	const { sessCode } = stack.front.open(testUser("maxima_user", { tier: "_maxima" }));
