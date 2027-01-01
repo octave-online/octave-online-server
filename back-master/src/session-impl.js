@@ -60,11 +60,7 @@ class SessionImpl extends OctaveSession {
 			this._cfs = new CappedFileSystem(this.sessCode, config.docker.diskQuotaKiB);
 		}
 
-		this._filesSession.on("message", (name, content) => {
-			// The upload library acknowledges every chunk that the client sends.  Don't count these as spam: web clients that don't wait for them send chunks fast enough to hit the limit.
-			if (name === "siofu_chunk") return this.emit("message", name, content);
-			this._handleMessage(name, content);
-		});
+		this._filesSession.on("message", this._handleMessage.bind(this));
 		this._hostSession.on("message", this._handleMessage.bind(this));
 
 		this._cfs.on("error", this._handleError.bind(this));

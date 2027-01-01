@@ -620,8 +620,8 @@ class OctaveSession extends OnlineOffline {
 	}
 
 	_handleMessage(name, content) {
-		// Check for message throttling, except for "out" and "err" messages, which are throttled via payload.
-		if (name !== "out" && name !== "err") this._checkThrottle();
+		// Check for message throttling, except for "out" and "err" messages, which are throttled via payload, and "siofu_chunk", which the upload library sends for every chunk that the client sends.  Web clients that don't wait for it send chunks fast enough to hit the limit.
+		if (name !== "out" && name !== "err" && name !== "siofu_chunk") this._checkThrottle();
 
 		// Special pre-processing of a few events here
 		switch (name) {
