@@ -7,6 +7,9 @@
   },
   "author": "Octave Online LLC",
   "license": "AGPL-3.0",
+  "engines": {
+    "node": "26.x"
+  },
   "dependencies": {
     "@awaitjs/express": "^0.4.0",
     "@oo/shared": "file:../shared",
