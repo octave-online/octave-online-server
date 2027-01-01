@@ -95,7 +95,7 @@ Each of these prevents a flaky or misleading test.
 | `expiry`, `idle`, `limits` and `restart` are separate files | They kill servers or use short times, which would make other tests flaky | Merge them, or shorten times elsewhere |
 | `expiry.test.ts` kills back-master with `SIGKILL` | On `SIGTERM` it says goodbye ("Server Maintenance"), so nothing expires | Use `stop()` |
 | The disconnect test allows 5 s | Well under `redis.expire.timeout` (16 s), so expiry can't pass it | Raise the deadline near 16 s |
-| socket.io-client v2 as well as v4 | The web client uses v2 | Remove v2 while the web client needs it |
+| socket.io-client v2 as well as v4 | The web client uses v4, but pages loaded before it did use v2 | Remove v2 while the server allows it (`allowEIO3`) |
 | `front.static_path: client/app` | Has the `privacy.txt` that front needs, without building the client | Point at `client/dist` |
 
 *test/integration-back*'s `DESIGN.md` explains the choices about Git and the modules that back-master must not load.

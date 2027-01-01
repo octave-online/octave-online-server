@@ -33,7 +33,7 @@ export function connect(url: string, cookie = ""): Client {
 	return client;
 }
 
-// The web client uses socket.io-client v2, which has no onAny.
+// Pages loaded before the web client moved to v4 still use socket.io-client v2, which has no onAny.
 export function connectV2(url: string): Client {
 	const socket = ioV2(url, { forceNew: true, reconnection: false });
 	const client = new Client(socket);
