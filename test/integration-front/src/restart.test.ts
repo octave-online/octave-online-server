@@ -77,7 +77,11 @@ test("after Redis restarts, both servers reconnect and take new sessions", async
 	await stack.restartRedis();
 	// Messages that are published before the servers have subscribed again are lost.
 	const subscribed = () => stack.redis.cli("PUBSUB", "NUMSUB", "oo:destroy-u").split("\n")[1] !== "0" && Number(stack.redis.cli("PUBSUB", "NUMPAT")) >= 4;
-	while (!subscribed()) await sleep(50);
+	const deadline = Date.now() + 30000;
+	while (!subscribed()) {
+		assert.ok(Date.now() < deadline, "The servers did not subscribe again");
+		await sleep(50);
+	}
 	await sleep(1000);
 
 	const { client } = await stack.guest();
