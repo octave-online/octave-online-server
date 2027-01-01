@@ -30,7 +30,11 @@ const test = useCGroupStack({ flavors: { test: {} } }, { OO_FLAVOR_OVERRIDE: "te
 test("sessions of the _maxima tier have no limits", async (stack) => {
 	assert.match(stack.back.output, /Enabled tiers: \[ '_maxima' \]/);
 	const directory = path.join(stack.unit.directory(), "oo/octave");
-	const group = fs.readdirSync(directory).find((name) => name.startsWith("session-"));
+	// Other sessions can still be starting, with an empty group.
+	const monitor = /Created monitor session: (\w+)/;
+	await stack.back.waitForOutput(monitor);
+	const name = monitor.exec(stack.back.output)![1];
+	const group = fs.readdirSync(directory).find((entry) => entry.endsWith("-" + name));
 	assert.ok(group);
 	const [pid] = fs.readFileSync(path.join(directory, group, "cgroup.procs"), "utf-8").split("\n");
 	assert.match(fs.readFileSync(`/proc/${pid}/limits`, "utf-8"), /Max address space +unlimited/);

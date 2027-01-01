@@ -190,7 +190,7 @@ test("exit kills what is left and removes the group", async (stack) => {
 test("files are committed first when the client leaves, and then the group is removed before unmounting", async (stack) => {
 	const user = testUser("cgroup_user");
 	const opened = await openWithProcess(stack, user);
-	opened.session.client.command("system('(while sleep 0.05; do date +%s%N > written; done) > /dev/null 2>&1 &');");
+	opened.session.client.command("system('(while sleep 0.05; do date +%s%N > writing; mv writing written; done) > /dev/null 2>&1 &');");
 	await waitUntil("the writer has started", () => processes(opened.group).some((pid) => commandLine(pid) === "sleep 0.05"));
 	await sleep(500);
 	opened.session.client.close();
