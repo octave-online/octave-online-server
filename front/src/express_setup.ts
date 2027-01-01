@@ -24,7 +24,7 @@ import Path = require("path");
 import BodyParser = require("body-parser");
 import Compression = require("compression");
 import Express = require("express");
-import Flatten = require("flat");
+import Flat = require("flat");
 import I18next = require("i18next");
 import I18nextFsBackend = require("i18next-fs-backend");
 import I18nextMiddleware = require("i18next-http-middleware");
@@ -70,8 +70,11 @@ export interface BuildData {
 	privacy_html?: string;
 }
 
-function getT(req: Express.Request) {
-	let t = (req as any).t as I18next.TFunction;
+// Our translations are all strings, which the i18next types can't know
+type Translate = (key: string, options?: any) => string;
+
+function getT(req: Express.Request): Translate {
+	let t = (req as any).t as Translate;
 	const requestedLanguage = (req as any).language as string;
 	if (requestedLanguage === "en-XA") {
 		let old_t = t;
@@ -95,20 +98,20 @@ function getCurrentLanguage(req: Express.Request, buildData: BuildData) {
 	return currentLanguage;
 }
 
-function getJSTranslations(req: Express.Request, t: I18next.TFunction) {
+function getJSTranslations(req: Express.Request, t: Translate) {
 	// Get the JavaScript translations
 	let oo_translations: {[key: string]: string} = {};
-	let jsKeys: {[key: string]: unknown} = Flatten((req as any).i18n.getDataByLanguage("en").translation.javascript);
+	let jsKeys: {[key: string]: unknown} = Flat.flatten((req as any).i18n.getDataByLanguage("en").translation.javascript);
 	for (let key of Object.keys(jsKeys)) {
 		let key_string = key as string;
 		oo_translations[key_string] = t(`javascript.${key_string}`, { config });
 	}
-	let commonKeys: {[key: string]: unknown} = Flatten((req as any).i18n.getDataByLanguage("en").translation.common);
+	let commonKeys: {[key: string]: unknown} = Flat.flatten((req as any).i18n.getDataByLanguage("en").translation.common);
 	for (let key of Object.keys(commonKeys)) {
 		let key_string = key as string;
 		oo_translations["common." + key_string] = t(`common.${key_string}`, { config });
 	}
-	let constantsKeys: {[key: string]: unknown} = Flatten((req as any).i18n.getDataByLanguage("en").translation.constants);
+	let constantsKeys: {[key: string]: unknown} = Flat.flatten((req as any).i18n.getDataByLanguage("en").translation.constants);
 	for (let key of Object.keys(constantsKeys)) {
 		let key_string = key as string;
 		oo_translations["constants." + key_string] = t(`constants.${key_string}`, { config });
@@ -198,7 +201,7 @@ export function init(buildData: BuildData){
 			failureRedirect: "/auth/failure"
 		}))
 		.post("/auth/tok", function(req, res, next) {
-			recaptcha.validateRequest(req, req.ip).then(function(){
+			recaptcha.validateRequest(req, req.ip!).then(function(){
 				// validated and secure
 				log.trace("/auth/tok: ReCAPTCHA OK");
 				next();
@@ -232,11 +235,11 @@ export function init(buildData: BuildData){
 			next();
 			/**/
 		}, function(req, res, next) {
-			Passport.authenticate("local", function(err, user, /* info, status */) {
+			Passport.authenticate("local", function(err: any, user: any, /* info, status */) {
 				if (err) return next(err);
 				if (!user) return res.redirect("/auth/incorrect?s=" + encodeURIComponent(req.body && req.body.s));
 				// Since we overrode the Passport callback function, we need to manually call res.logIn().
-				req.logIn(user, {}, function(err) {
+				req.logIn(user, function(err) {
 					if (err) return next(err);
 					// Administrative user, first sign-in; generate default fields
 					if (user && !user.parametrized) {

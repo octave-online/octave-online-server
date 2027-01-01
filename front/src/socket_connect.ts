@@ -19,7 +19,7 @@
  */
 
 import Async = require("async");
-import BaseX = require("base-x");
+import BaseX from "base-x";
 import Hjson = require("hjson");
 import SocketIO = require("socket.io");
 import Uuid = require("uuid");
@@ -113,7 +113,8 @@ export class SocketHandler implements IDestroyable {
 
 				if (userId) User.findById(userId)
 					.populate("programModel")
-					.exec(next);
+					.exec()
+					.then((user) => next(null, user), next);
 				else next(null, null);
 			},
 
@@ -165,7 +166,8 @@ export class SocketHandler implements IDestroyable {
 				}
 				Bucket.findOne({ bucket_id: info as string })
 					.populate("baseModel")
-					.exec(next);
+					.exec()
+					.then((bucket) => next(null, bucket), next);
 			}],
 
 			// Callback (depends on 1 and 2)
@@ -504,7 +506,7 @@ export class SocketHandler implements IDestroyable {
 
 		// Generate the Bucket ID
 		const bucketIdBuffer = new Buffer(16);
-		Uuid.v4(null, bucketIdBuffer, 0);
+		Uuid.v4(undefined, bucketIdBuffer, 0);
 		const bucketId = Base58.encode(bucketIdBuffer);
 
 		const bucket = new Bucket();
@@ -516,27 +518,25 @@ export class SocketHandler implements IDestroyable {
 		if (obj.butype === "readonly") {
 			bucket.main = obj.main;
 		}
-		bucket.save((err) => {
-			if (err) {
-				let dup = this.parseDuplicateKeyError(err);
-				if (dup) {
-					this._log.info("Failed to create bucket with duplicate key:", dup, bucket.consoleText, this.user!.consoleText);
-					this.socket.emit("oo.create-bucket-error", {
-						type: "duplicate-key",
-						data: dup,
-					});
-					return;
-				} else {
-					this._log.error("ERROR from Mongo:", err);
-					return;
-				}
-			}
-
+		bucket.save().then(() => {
 			// Success creating the Mongo entry. Now create the repo.
 			this._log.info("Created bucket:", bucket.consoleText, this.user!.consoleText);
-			const backData = bucket.toJSON();
+			const backData: any = bucket.toJSON();
 			backData.filenames = obj.filenames;
 			this.back.dataD("oo.create_bucket", backData);
+		}, (err) => {
+			let dup = this.parseDuplicateKeyError(err);
+			if (dup) {
+				this._log.info("Failed to create bucket with duplicate key:", dup, bucket.consoleText, this.user!.consoleText);
+				this.socket.emit("oo.create-bucket-error", {
+					type: "duplicate-key",
+					data: dup,
+				});
+				return;
+			} else {
+				this._log.error("ERROR from Mongo:", err);
+				return;
+			}
 		});
 	}
 
@@ -569,29 +569,27 @@ export class SocketHandler implements IDestroyable {
 		// Attempt to save the new shortlink
 		this._log.info("Changing shortlink:", bucket.consoleText, obj.new_shortlink);
 		bucket.shortlink = obj.new_shortlink;
-		bucket.save((err) => {
-			if (err) {
-				let dup = this.parseDuplicateKeyError(err);
-				if (dup) {
-					this._log.info("Failed to update bucket with duplicate key:", dup, bucket.consoleText, this.user!.consoleText);
-					this.socket.emit("oo.change-bucket-shortlink-response", {
-						success: false,
-						type: "duplicate-key",
-						data: dup,
-					});
-					// Reset the shortlink for future calls
-					bucket.shortlink = obj.old_shortlink;
-					return;
-				} else {
-					this._log.error("ERROR from Mongo:", err);
-					return;
-				}
-			}
-
+		bucket.save().then(() => {
 			this.socket.emit("oo.change-bucket-shortlink-response", {
 				success: true,
 				bucket
 			});
+		}, (err) => {
+			let dup = this.parseDuplicateKeyError(err);
+			if (dup) {
+				this._log.info("Failed to update bucket with duplicate key:", dup, bucket.consoleText, this.user!.consoleText);
+				this.socket.emit("oo.change-bucket-shortlink-response", {
+					success: false,
+					type: "duplicate-key",
+					data: dup,
+				});
+				// Reset the shortlink for future calls
+				bucket.shortlink = obj.old_shortlink;
+				return;
+			} else {
+				this._log.error("ERROR from Mongo:", err);
+				return;
+			}
 		});
 	}
 
@@ -607,7 +605,7 @@ export class SocketHandler implements IDestroyable {
 
 		Async.auto<DeleteBucketAsyncAuto>({
 			bucket: (next) => {
-				Bucket.findOne({ bucket_id: obj.bucket_id }, next);
+				Bucket.findOne({ bucket_id: obj.bucket_id }).then((bucket) => next(null, bucket), next);
 			},
 			deleted: ["bucket", ({bucket}, next) => {
 				if (!bucket) {
@@ -618,7 +616,7 @@ export class SocketHandler implements IDestroyable {
 					next(new Error("Bad owner: " + bucket.consoleText + " " + this.user?.consoleText));
 					return;
 				}
-				bucket.remove(next);
+				bucket.deleteOne().then(() => next(null), next);
 			}],
 			repo: ["bucket", "deleted", ({bucket}, next) => {
 				// Note: It would be nice to request repo removal here, but there may be back server instances running that still require it. Instead, there should be a job that periodically scans for and removes orphaned bucket repos.
@@ -655,17 +653,18 @@ export class SocketHandler implements IDestroyable {
 		flavorRecord.start = new Date(obj.start);
 		flavorRecord.current = new Date(obj.current);
 		flavorRecord.flavor = obj.flavor;
-		flavorRecord.save((err) => {
-			if (err) return this._log.error("ERROR creating FlavorRecord:", err);
-
+		flavorRecord.save().then(() => {
 			// Step 2: delete older FlavorRecords from the same sessCode
 			FlavorRecord.deleteMany({
 				sesscode: flavorRecord.sesscode,
 				current: { $lt: flavorRecord.current }
-			}, (err /* , writeOpResult */) => {
-				if (err) return this._log.error("ERROR deleting old FlavorRecords:", err);
-				// this._log.trace("Added new FlavorRecord and deleted " + (writeOpResult && writeOpResult.result && writeOpResult.result.n) + " old ones");
+			}).then((/* writeOpResult */) => {
+				// this._log.trace("Added new FlavorRecord and deleted " + (writeOpResult && writeOpResult.deletedCount) + " old ones");
+			}, (err) => {
+				this._log.error("ERROR deleting old FlavorRecords:", err);
 			});
+		}, (err) => {
+			this._log.error("ERROR creating FlavorRecord:", err);
 		});
 	}
 
@@ -699,9 +698,10 @@ export class SocketHandler implements IDestroyable {
 		if (!program) return;
 		this._log.info("Enrolling", this.user.consoleText, "in program", program);
 		this.user.program = program;
-		this.user.save((err)=> {
-			if (err) return this._log.error("MONGO ERROR", err);
+		this.user.save().then(() => {
 			this.sendMessage("Successfully enrolled");
+		}, (err) => {
+			this._log.error("MONGO ERROR", err);
 		});
 	}
 
@@ -761,11 +761,11 @@ export class SocketHandler implements IDestroyable {
 						next(warning);
 					} else if (this.bucket.butype === "editable" && enabled) {
 						this.bucket.butype = "collab";
-						this.bucket.save(next);
+						this.bucket.save().then(() => next(), next);
 					} else if (this.bucket.butype === "collab" && !enabled) {
 						if (this.workspace) this.workspace.destroyD("Sharing Disabled");
 						this.bucket.butype = "editable";
-						this.bucket.save(next);
+						this.bucket.save().then(() => next(), next);
 					} else {
 						this.sendMessage("Could not toggle sharing");
 						this._log.warn("Could not toggle sharing:", this.bucket.consoleText, obj);

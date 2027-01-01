@@ -34,7 +34,6 @@ const pstree = require("ps-tree");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const temp = require("temp");
 const OnlineOffline = require("@oo/shared").OnlineOffline;
 const Queue = require("@oo/shared").Queue;
 const onceMessage = require("@oo/shared").onceMessage;
@@ -170,7 +169,7 @@ class HostProcessHandler extends ProcessHandler {
 
 		async.series([
 			(_next) => {
-				temp.mkdir("oo-", (err, tmpdir) => {
+				fs.mkdtemp(path.join(os.tmpdir(), "oo-"), (err, tmpdir) => {
 					this._mlog.debug("Created tmpdir:", tmpdir);
 					this.tmpdir = tmpdir;
 					_next(err);
@@ -292,7 +291,7 @@ class FilesControllerHandler extends OnlineOffline {
 		async.series([
 			(_next) => {
 				// Make the gitdir
-				temp.mkdir("oo-", (err, tmpdir) => {
+				fs.mkdtemp(path.join(os.tmpdir(), "oo-"), (err, tmpdir) => {
 					this._mlog.debug("Created gitdir:", tmpdir);
 					this.gitdir = tmpdir;
 					_next(err);
