@@ -57,9 +57,11 @@ test("exit ends the session", async (stack) => {
 });
 
 test("a session whose Octave exits is cleaned up without errors", async (stack) => {
-	const { client } = await stack.session();
+	const { client, sessCode } = await stack.session();
+	// The log of a session uses the name that it had in the pool.  Earlier tests leave lines like its own.
+	const pooled = new RegExp(`Upgraded pool session \\S+ (\\w+) ${sessCode}`).exec(stack.back.output)![1];
 	client.command("exit");
-	await stack.back.waitForOutput(/Session successfully destroyed: Shell Exited/);
+	await stack.back.waitForOutput(new RegExp(`octave-session:${pooled}:info .*Session successfully destroyed: Shell Exited`));
 	// Anything logged during the cleanup has arrived once the server has done more work.
 	await stack.session();
 	assert.doesNotMatch(stack.back.output, /Unexpected state: DESTROYED/);
