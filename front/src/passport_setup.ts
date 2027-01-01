@@ -186,7 +186,7 @@ export function init(){
 		cb(null, user?.id);
 	});
 	Passport.deserializeUser((id: Mongoose.Types.ObjectId, cb) => {
-		User.findById(id, cb);
+		User.findById(id).then((user) => cb(null, user), cb);
 	});
 
 	log.info("Initialized Passport");
