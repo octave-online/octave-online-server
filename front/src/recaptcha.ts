@@ -29,6 +29,7 @@ export async function verifyRecaptcha(secret: string, response: unknown, remotei
 	if (remoteip) form.set("remoteip", remoteip);
 	try {
 		const res = await fetch(VERIFY_URL, { method: "POST", body: form, signal: AbortSignal.timeout(TIMEOUT) });
+		if (!res.ok) return ["http-error", String(res.status)];
 		const body = await res.json();
 		if (body.success === true) return [];
 		const errorCodes = body["error-codes"];

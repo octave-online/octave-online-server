@@ -43,3 +43,29 @@ cases.forEach(([name, reply, expected]) => {
 		assert.deepStrictEqual(await verifyRecaptcha("secret", "response", "127.0.0.1"), expected);
 	});
 });
+
+test("ReCAPTCHA verification sends the secret, the response and the address", async (t) => {
+	const fetchMock = t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ success: true })));
+	await verifyRecaptcha("secret", "response", "127.0.0.1");
+	const [url, options] = fetchMock.mock.calls[0].arguments as unknown as [string, RequestInit];
+	assert.strictEqual(url, "https://www.google.com/recaptcha/api/siteverify");
+	assert.strictEqual(options.method, "POST");
+	assert.strictEqual(String(options.body), "secret=secret&response=response&remoteip=127.0.0.1");
+	assert.ok(options.signal);
+});
+
+test("ReCAPTCHA verification does not send a response that is not a string", async (t) => {
+	const fetchMock = t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ success: true })));
+	assert.deepStrictEqual(await verifyRecaptcha("secret", ["a", "b"], "127.0.0.1"), ["invalid-input-response"]);
+	assert.strictEqual(fetchMock.mock.callCount(), 0);
+});
+
+test("ReCAPTCHA verification refuses an HTTP error", async (t) => {
+	t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({ success: true }), { status: 502 }));
+	assert.deepStrictEqual(await verifyRecaptcha("secret", "response", "127.0.0.1"), ["http-error", "502"]);
+});
+
+test("ReCAPTCHA verification refuses when the request fails", async (t) => {
+	t.mock.method(globalThis, "fetch", async () => { throw new Error("offline"); });
+	assert.deepStrictEqual(await verifyRecaptcha("secret", "response", "127.0.0.1"), ["request-error", "Error: offline"]);
+});

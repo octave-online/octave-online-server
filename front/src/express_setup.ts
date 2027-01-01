@@ -196,7 +196,7 @@ export function init(buildData: BuildData){
 			failureRedirect: "/auth/failure"
 		}))
 		.post("/auth/tok", function(req, res, next) {
-			verifyRecaptcha(config.recaptcha.secretKey, req.body["g-recaptcha-response"], req.ip).then(function(errorCodes){
+			verifyRecaptcha(config.recaptcha.secretKey, req.body?.["g-recaptcha-response"], req.ip).then(function(errorCodes){
 				if (errorCodes.length === 0) {
 					// validated and secure
 					log.trace("/auth/tok: ReCAPTCHA OK");
@@ -216,7 +216,7 @@ export function init(buildData: BuildData){
 		.post("/auth/pwd", function(req, res, next) {
 			// One star to disable ReCAPTCHA; two stars to enable it
 			/*/
-			verifyRecaptcha(config.recaptcha.secretKey, req.body["g-recaptcha-response"], req.ip).then(function(errorCodes){
+			verifyRecaptcha(config.recaptcha.secretKey, req.body?.["g-recaptcha-response"], req.ip).then(function(errorCodes){
 				if (errorCodes.length === 0) {
 					// validated and secure
 					log.trace("/auth/pwd: ReCAPTCHA OK");
@@ -224,7 +224,7 @@ export function init(buildData: BuildData){
 				}
 				// invalid
 				// NOTE: "p" could contain plaintext passwords, so scrub it from the log
-				if ("p" in req.body) req.body.p = "<redacted>";
+				if (req.body && "p" in req.body) req.body.p = "<redacted>";
 				log.info("/auth/pwd: ReCAPTCHA Failure: Query:", JSON.stringify(req.body), "Errors:", errorCodes);
 				res.status(400).render("captcha_error", { config });
 			}).catch(next);
