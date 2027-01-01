@@ -24,6 +24,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { setTimeout as sleep } from "timers/promises";
 
+import { CGroupUnit } from "./cgroup-unit";
 import { GitServer } from "./git";
 import { ROOT } from "./paths";
 import { Proc } from "./processes";
@@ -79,6 +80,21 @@ export class BackServer {
 		};
 		const preload = path.join(__dirname, "preload.js");
 		return new Proc("back-master", process.execPath, ["--require", preload, path.join(ROOT, "back-master", "app.js")], env, onUnexpectedExit);
+	}
+
+	// Runs it as in production, with entrypoint/back-selinux.js and control groups.  The sandbox is real if possible.
+	public startInUnit(unit: CGroupUnit, configPath: string, onUnexpectedExit: (proc: Proc) => void): Proc {
+		// back-selinux.js expects its parent directory.
+		fs.mkdirSync(path.join(this.dir, "logs"));
+		const env = {
+			...this.git.env,
+			...unit.env(REAL_OCTAVE_HOST || path.join(this.dir, "octave-host")),
+			TMPDIR: path.join(this.dir, "tmp"),
+			LANG: "C.UTF-8",
+			OO_CONFIG_PATH: configPath,
+			DEBUG_COLORS: "no"
+		};
+		return new Proc("back-master", "systemd-run", unit.args([process.execPath, path.join(ROOT, "entrypoint", "back-selinux.js")]), env, onUnexpectedExit);
 	}
 
 	// Healthy means that a first Octave session has started.

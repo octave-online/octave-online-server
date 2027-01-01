@@ -24,6 +24,7 @@ const OctaveSession = require("./octave-session");
 const { CappedFileSystem, TmpWorkDirectory } = require("./capped-file-system");
 const DockerHandler = require("./docker-handler");
 const ProcessHandler = require("./process-handler");
+const SessionCGroup = require("./session-cgroup");
 const config = require("@oo/shared").config;
 const config2 = require("@oo/shared").config2;
 const async = require("async");
@@ -146,6 +147,11 @@ class HostProcessHandler extends ProcessHandler {
 		// Override default logger with something that says "host"
 		this._log = logger(`host-handler:${sessCode}`);
 		this._mlog = logger(`host-handler:${sessCode}:minor`);
+
+		this._cgroup = null;
+		if (config.session.implementation !== "unsafe" && config.selinux.cgroup.version === 2) {
+			this._cgroup = new SessionCGroup(sessCode, options.tier);
+		}
 	}
 
 	_doCreate(next, dataDir) {
@@ -165,6 +171,10 @@ class HostProcessHandler extends ProcessHandler {
 
 		async.series([
 			(_next) => {
+				if (!this._cgroup) return _next(null);
+				this._cgroup.create(_next);
+			},
+			(_next) => {
 				fs.mkdtemp(path.join(os.tmpdir(), "oo-"), (err, tmpdir) => {
 					this._mlog.debug("Created tmpdir:", tmpdir);
 					this.tmpdir = tmpdir;
@@ -183,10 +193,10 @@ class HostProcessHandler extends ProcessHandler {
 					super._doCreate(_next, child_process.spawn, "/usr/bin/prlimit", [
 						"--as="+addressSpace
 					]
-						.concat(config.selinux.cgroup.version === 2 ? [
+						.concat(this._cgroup ? [
 							// cgroups v2
 							"/usr/local/bin/cg2exec",
-							"../"+cgroupName,
+							this._cgroup.name,
 						] : [
 							// cgroups v1
 							"/usr/bin/cgexec",
@@ -244,12 +254,36 @@ class HostProcessHandler extends ProcessHandler {
 	_handleExit(code, signal) {
 		super._handleExit(code, signal);
 		// Every Octave host process ends here, however its session ends.
+		// With a control group, processes that Octave left behind can still be using the directory; see destroy().
+		if (!this._cgroup) this._removeTmpdir();
+	}
+
+	_removeTmpdir() {
 		if (this.tmpdir) {
 			this._mlog.trace("Destroying tmpdir");
 			child_process.exec(`rm -rf ${this.tmpdir}`, (err) => {
 				if (err) this._log.error("Could not remove tmpdir:", err);
 			});
+			this.tmpdir = null;
 		}
+	}
+
+	destroy(next) {
+		super.destroy((err) => {
+			this._destroyCGroup(() => {
+				if (next) next(err);
+			});
+		});
+	}
+
+	// Kills the processes that Octave left behind.  The session calls destroy() after committing the user's files, which these processes may still be writing, and before unmounting them.
+	_destroyCGroup(next) {
+		if (!this._cgroup) return next();
+		// Creating the session can fail, which also calls destroy().
+		if (!this._cgroupDestroyed) {
+			this._cgroupDestroyed = new Promise((resolve) => this._cgroup.destroy(resolve)).then(() => this._removeTmpdir());
+		}
+		this._cgroupDestroyed.then(next);
 	}
 
 	_doDestroyProcess() {

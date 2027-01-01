@@ -26,6 +26,7 @@ import * as path from "path";
 import { after, before, test } from "node:test";
 
 import { BackServer } from "../../../support/back";
+import { CGroupUnit, whyNoCGroups } from "../../../support/cgroup-unit";
 import { Config, merge } from "../../../support/config";
 import { GitServer } from "../../../support/git";
 import { Proc } from "../../../support/processes";
@@ -38,6 +39,8 @@ export class Stack {
 	public git!: GitServer;
 	public back!: Proc;
 	public front!: Front;
+	// Only with useCGroupStack
+	public unit!: CGroupUnit;
 	private dir = fs.mkdtempSync(path.join(os.tmpdir(), "oo-integration-back-"));
 	private removeDir = () => fs.rmSync(this.dir, { recursive: true, force: true });
 
@@ -45,8 +48,9 @@ export class Stack {
 		process.on("exit", this.removeDir);
 	}
 
-	public static async start(config: Config = {}): Promise<Stack> {
+	public static async start(config: Config = {}, unitEnv?: NodeJS.ProcessEnv): Promise<Stack> {
 		const stack = new Stack();
+		if (unitEnv) stack.unit = new CGroupUnit(stack.dir, unitEnv);
 		try {
 			await stack.init(config);
 		} catch(err) {
@@ -77,7 +81,7 @@ export class Stack {
 		process.env.OO_CONFIG_PATH = configPath;
 		this.front = await Front.connect();
 
-		this.back = server.start(configPath, onExit);
+		this.back = this.unit ? server.startInUnit(this.unit, configPath, onExit) : server.start(configPath, onExit);
 		await server.waitUntilHealthy(this.back);
 	}
 
@@ -99,6 +103,7 @@ export class Stack {
 		if (this.front) this.front.closeSessions();
 		// A clean exit takes over 5 s.
 		if (this.back) await this.back.kill("SIGKILL");
+		if (this.unit) this.unit.stop();
 		if (this.front) this.front.stop();
 		if (this.git) await this.git.stop();
 		if (this.redis) await this.redis.proc.stop();
@@ -109,10 +114,10 @@ export class Stack {
 
 // Starts one stack for the calling test file.  The returned function declares a test that uses it.
 // The config replaces settings in Stack.init and config_defaults.hjson.
-export function useStack(config?: Config) {
+export function useStack(config?: Config, unitEnv?: NodeJS.ProcessEnv) {
 	let stack: Stack;
 	before(async () => {
-		stack = await Stack.start(config);
+		stack = await Stack.start(config, unitEnv);
 	});
 	after(async () => {
 		if (!stack) return;
@@ -140,4 +145,16 @@ export function useStack(config?: Config) {
 			}
 		});
 	};
+}
+
+// The same, but back-master runs with session.implementation "selinux" in a unit with control groups.  The tests are skipped where that is impossible.
+// "env" is added to the environment of back-master.
+export function useCGroupStack(config: Config = {}, env: NodeJS.ProcessEnv = {}): ReturnType<typeof useStack> {
+	const reason = whyNoCGroups();
+	if (reason) return (name) => { test(name, { skip: reason }, () => undefined); };
+	return useStack(merge({
+		session: { implementation: "selinux" },
+		// back-selinux.js changes to this user.
+		worker: { uid: process.getuid!() }
+	}, config), env);
 }

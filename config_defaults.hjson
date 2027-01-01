@@ -360,7 +360,14 @@ docker: {
 selinux: {
 	cgroup: {
 		# Name of the CGroup to create and use for Octave processes
+		# With cgroups v2, every session gets its own group below this one.  The limits of this group and its parents are shared by all of their sessions.
 		name: oo/octave
+		# cgroups v2 only: Maximum memory of a session, in bytes, for all of its processes together.  Swap is turned off.  Set to -1 for no limit.
+		# This counts memory that is in use, including cached files, whereas prlimit.addressSpace counts what each process has reserved.  A tier that raises prlimit.addressSpace usually needs to raise this, too.
+		# When a session reaches the limit, the kernel kills one of its processes.
+		memoryMax: 1000000000
+		# cgroups v2 only: Maximum number of processes and threads of a session.  Set to -1 for no limit.
+		pidsMax: 100
 		# Which control group version to use
 		# Version 1 is default on Rocky Linux 8 and older
 		# Version 2 is default on Rocky Linux 9 and newer
@@ -368,6 +375,7 @@ selinux: {
 		# cgroups v2 only: Name of the cgroup for the main process
 		main: main
 		# cgroups v2 only: Configurations for control groups
+		# Processes can't run directly in a group that is the selinux.cgroup.name of a tier, or in its parents, because the kernel allows memory limits only below groups without processes.
 		cg2groups: [
 			{
 				name: "oo/octave",
@@ -413,6 +421,8 @@ selinux: {
 #  - sessionManager.poolTier
 #  - sessionManager.queueBoostTime
 #  - selinux.cgroup.name
+#  - selinux.cgroup.memoryMax
+#  - selinux.cgroup.pidsMax
 #  - selinux.prlimit.addressSpace
 #  - session.legalTime.user
 #  - session.payloadLimit.user
@@ -430,6 +440,8 @@ tiers: {
 	_maxima: {
 		sessionManager.poolSize: 1
 		selinux.prlimit.addressSpace: -1
+		selinux.cgroup.memoryMax: -1
+		selinux.cgroup.pidsMax: -1
 		# 15 min, 10 min, 5 min, 16 min, 21 min
 		session.legalTime.user: 900000
 		session.countdownExtraTime: 600000
@@ -441,6 +453,7 @@ tiers: {
 	# Example custom tier: a tier named "vip" that gets additional memory (4GB)
 	# vip: {
 	# 	selinux.prlimit.addressSpace: 4000000000
+	# 	selinux.cgroup.memoryMax: 4000000000
 	# }
 }
 

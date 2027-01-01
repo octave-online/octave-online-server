@@ -18,8 +18,8 @@ CI runs the suite twice: with a fake Octave, which is fast and needs no special 
 Not covered:
 
 - GNU Octave itself, beyond the statements that the fake understands.
-- `session.implementation` values other than `unsafe`.  SELinux mode is a TODO.
-- Flavor mode.
+- The capped file system of `session.implementation: selinux`, and `docker`.  The *cgroups\** tests run `selinux` mode with real control groups, but with `sudo` replaced, and also `sandbox` if it isn't installed or can't run the Octave host.
+- Flavor mode, except that *cgroups-maxima.test.ts* starts a server in it.
 - The `options` of a `request-url` message other than the time limit (headers, password).  `../url-request-unit.js` tests how the request is built, and *url.tst* in the Octave patches tests what Octave sends.
 - The front server.  *test/integration-front* covers it and its Socket.IO protocol, with the real back-master behind it.  Test new behaviour in both when both protocols carry it: a bug can hide when front and back make the same wrong assumption.
 
@@ -30,6 +30,7 @@ Not covered:
 | Starting and stopping the servers, `session()`, `useStack` | `src/support/stack.ts` |
 | Starting back-master, and most of its test config | `../support/back.ts` |
 | What the front server sends and receives, test users | `src/support/front.ts` |
+| The systemd unit for control groups, the sandbox, fake `sudo` | `../support/cgroup-unit.ts`, `../support/replace-programs.ts` |
 | Fake Octave commands | `../support/fake-octave.ts` |
 | The private Git server and `git.show()` | `../support/git.ts` |
 | Modules that back-master must not load | `../support/preload.ts` |
@@ -50,6 +51,8 @@ Each of these prevents a flaky or misleading test.
 - Tests in one file share a stack.  Start each with a new session, and give each signed-in user a unique name, because repositories last as long as the stack.
 - A test that stops back-master, as `shutdown.test.ts` does, goes in its own file.
 - back-master gets a minimal environment, never `process.env`: it writes its whole environment to its log, which is printed when a test fails.
+
+- Memory tests run only in a `CGroupUnit`, whose limits protect the computer.  Use fixed amounts, far below the limits of the unit.
 
 **Waiting**
 
@@ -93,6 +96,8 @@ Each of these prevents a flaky or misleading test.
 | The Google Cloud packages are blocked | The logger sends to Google Cloud whenever they are installed | Rely on them being absent |
 | Startup waits for the health check | It succeeds once a first Octave session has started | Wait for a log line that comes earlier |
 | `sessionManager.poolSize: 1` and short intervals | Sessions are claimed quickly, with few processes | |
+| With control groups, back-master runs under the real *entrypoint/back-selinux.js* | It creates the groups of the tiers, and restarts back-master after a crash | Create the groups in the tests |
+| The fake `umount` fails while a process uses the directory, or has it mounted in the real sandbox | It shows that leftover processes are killed first | |
 | Teardown kills back-master | A clean exit takes over 5 s.  `shutdown.test.ts` tests it. | Count on teardown to test shutdown |
 
 ## Constraints on the code
@@ -113,3 +118,5 @@ A new test should fail when the behaviour it covers is broken.  Break the produc
 | In `octave-session.js`, don't call `interrupt()` for an `interrupt` message | Only "a signal interrupts a running command" |
 | In `session-manager.js`, ignore `maxSessions` | Only "a session waits in the queue while the server is full" |
 | In `app.js`, don't call `sessionManager.terminate` in `doExit` | Only the SIGTERM test, by timing out |
+| In `session-cgroup.js`, don't write to `cgroup.kill` | The *cgroups\** tests that leave a process behind |
+| In `session-impl.js`, call `next` in `_destroyCGroup` without waiting | Only "files are committed first when the client leaves, and then the group is removed before unmounting" |
