@@ -241,18 +241,15 @@ class HostProcessHandler extends ProcessHandler {
 		], next);
 	}
 
-	_doDestroy(next) {
-		async.series([
-			super._doDestroy.bind(this),
-			(_next) => {
-				if (this.tmpdir) {
-					this._mlog.trace("Destroying tmpdir");
-					child_process.exec(`rm -rf ${this.tmpdir}`, _next);
-				} else {
-					process.nextTick(_next);
-				}
-			}
-		], next);
+	_handleExit(code, signal) {
+		super._handleExit(code, signal);
+		// Every Octave host process ends here, however its session ends.
+		if (this.tmpdir) {
+			this._mlog.trace("Destroying tmpdir");
+			child_process.exec(`rm -rf ${this.tmpdir}`, (err) => {
+				if (err) this._log.error("Could not remove tmpdir:", err);
+			});
+		}
 	}
 
 	_doDestroyProcess() {
