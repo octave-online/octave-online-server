@@ -1,0 +1,560 @@
+# HG changeset patch
+# User Octave Online Team <webmaster@octave-online.net>
+# Date 1798816068 28800
+#      Fri Jan 01 07:07:48 2027 -0800
+# Branch stable
+# Node ID 5360f97789152f3b1539f43eb0077a71dd843658
+# Parent  b87aa355fbe724eaa03b9dafa4800e8d6f009f5d
+Free parsed code after startup
+
+Loading packages parses many functions that a session may never use again.
+With --json-sock, free them after the site-wide startup files and give the
+memory back to the system.  They are parsed again when they are needed.
+
+This runs before any code of the user.  In contrast to "clear -functions",
+it keeps command-line functions (such as Octave Online's own clear), local
+functions of classdef files, compiled functions, and files with functions
+that have persistent variables, are locked, or are used by function handles.
+Anonymous functions don't own the scope that they were created in, so count
+them there.
+
+If transparent huge pages are set to "always", the kernel merges the heap into
+huge pages after a while, which allocates the freed parts again.  Turn this
+off for the heap as it is after startup.  Memory that is allocated later, such
+as large arrays, can still use huge pages.
+
+Impact, measured on aarch64 with a local build and 12 packages:
+
+* Memory: the private memory (RssAnon) of a session decreases from 12.5 MB to
+10.4 MB, and without packages from 9.6 MB to 6.2 MB.  With huge pages set to
+"always", 22 of 24 idle sessions kept this for 5 to 10 minutes.  In the other 2,
+a huge page outside the heap added 1.9 MB.
+* Performance: the first call of a function that startup has used takes up
+to 2 ms longer, and the first "pkg load" takes 5 ms longer.  There is no clear
+difference for operations with large matrices.
+
+* fcn-info.h, fcn-info.cc (fcn_info::free_parsed_files): New function.
+* symtab.h, symtab.cc (symbol_table::free_parsed_files): New function.
+* symscope.h, symscope.cc (symbol_scope::is_in_use,
+symbol_scope::set_anon_fcn_parent): New functions.
+* pt-eval.cc (tree_evaluator::evaluate_anon_fcn_handle): Use
+set_anon_fcn_parent.
+* interpreter.h, interpreter.cc (interpreter::free_startup_memory,
+disable_huge_pages_in_heap): New functions.  Without glibc, malloc_trim isn't
+called, and only Linux has the setting for huge pages.
+(interpreter::execute_startup_files): Use free_startup_memory.
+* test/json-link/startup.tst: New tests.
+
+🤖 Created using Claude Opus 5.6
+
+diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/fcn-info.cc
+--- a/libinterp/corefcn/fcn-info.cc	Tue Dec 29 12:38:57 2026 -0800
++++ b/libinterp/corefcn/fcn-info.cc	Fri Jan 01 07:07:48 2027 -0800
+@@ -1106,6 +1106,41 @@
+            name.c_str ());
+ }
+ 
++static bool
++can_be_parsed_again (const octave_value& fcn)
++{
++  // If a function handle holds another reference to the function, freeing it
++  // here saves nothing.
++  if (fcn.is_undefined () || ! fcn.is_user_code () || fcn.islocked ()
++      || fcn.get_count () > 1)
++    return false;
++
++  octave_user_code *code = fcn.user_code_value (true);
++
++  return code && ! code->scope ().is_in_use ();
++}
++
++// Unlike clear, keep command-line functions, which have no file, local
++// functions of classdef files, which are not parsed again while the class
++// is in memory, and files with functions that are used by function handles.
++
++void
++fcn_info::fcn_info_rep::free_parsed_files ()
++{
++  if (can_be_parsed_again (function_on_path))
++    function_on_path = octave_value ();
++
++  auto p = private_functions.begin ();
++
++  while (p != private_functions.end ())
++    {
++      if (can_be_parsed_again (p->second))
++        private_functions.erase (p++);
++      else
++        p++;
++    }
++}
++
+ octave_value
+ fcn_info::fcn_info_rep::dump () const
+ {
+diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/fcn-info.h
+--- a/libinterp/corefcn/fcn-info.h	Tue Dec 29 12:38:57 2026 -0800
++++ b/libinterp/corefcn/fcn-info.h	Fri Jan 01 07:07:48 2027 -0800
+@@ -173,6 +173,8 @@
+         clear_user_function ();
+     }
+ 
++    void free_parsed_files ();
++
+     void clear_package ()
+     {
+       package = octave_value ();
+@@ -345,6 +347,10 @@
+ 
+   void clear_mex_function () { m_rep->clear_mex_function (); }
+ 
++  // Free parsed code that can be read again from its file without losing
++  // anything.
++  void free_parsed_files () { m_rep->free_parsed_files (); }
++
+   octave_value dump () const { return m_rep->dump (); }
+ 
+ private:
+diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/interpreter.cc
+--- a/libinterp/corefcn/interpreter.cc	Tue Dec 29 12:38:57 2026 -0800
++++ b/libinterp/corefcn/interpreter.cc	Fri Jan 01 07:07:48 2027 -0800
+@@ -28,13 +28,23 @@
+ #endif
+ 
+ #include <cstdio>
++#include <cinttypes>
+ #include <clocale>
+ 
++#include <fstream>
+ #include <iostream>
+ #include <set>
+ #include <string>
+ #include <thread>
+ 
++#if defined (__GLIBC__)
++#  include <malloc.h>
++#endif
++
++#if defined (__linux__)
++#  include <sys/mman.h>
++#endif
++
+ #include "blas-proto.h"
+ #include "cmd-edit.h"
+ #include "cmd-hist.h"
+@@ -1185,6 +1195,11 @@
+         exit_status = status;
+     }
+ 
++  // Do this before any code of the user runs, so that it can't affect the
++  // user's functions or handles to them.
++  if (m_app_context && ! m_app_context->options ().json_sock_path ().empty ())
++    free_startup_memory ();
++
+   if (read_user_files)
+     {
+       // Try to execute commands from the Matlab compatible startup.m file
+@@ -1286,6 +1301,47 @@
+   return exit_status;
+ }
+ 
++// The kernel can merge the pages of the heap into huge pages, which allocates
++// the parts again that malloc_trim has given back.  Prevent this for the heap
++// as it is now.  Memory that is allocated later, such as large arrays, can
++// still use huge pages.
++
++static void
++disable_huge_pages_in_heap ()
++{
++#if defined (__linux__) && defined (MADV_NOHUGEPAGE)
++  std::ifstream maps ("/proc/self/maps");
++  std::string line;
++
++  while (std::getline (maps, line))
++    {
++      std::uintptr_t start, end;
++
++      if (line.find ("[heap]") != std::string::npos
++          && std::sscanf (line.c_str (), "%" SCNxPTR "-%" SCNxPTR,
++                          &start, &end) == 2)
++        madvise (reinterpret_cast<void *> (start), end - start,
++                 MADV_NOHUGEPAGE);
++    }
++#endif
++}
++
++// Loading packages parses many functions that the session may never use
++// again.
++
++void
++interpreter::free_startup_memory ()
++{
++  m_symbol_table.free_parsed_files ();
++
++  disable_huge_pages_in_heap ();
++
++#if defined (__GLIBC__)
++  // Without this, most of the memory stays in the process.
++  malloc_trim (0);
++#endif
++}
++
+ // Execute any code specified with --eval 'CODE'
+ 
+ int
+diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/interpreter.h
+--- a/libinterp/corefcn/interpreter.h	Tue Dec 29 12:38:57 2026 -0800
++++ b/libinterp/corefcn/interpreter.h	Fri Jan 01 07:07:48 2027 -0800
+@@ -561,6 +561,8 @@
+ 
+   int execute_startup_files ();
+ 
++  void free_startup_memory ();
++
+   int execute_eval_option_code ();
+ 
+   int execute_command_line_file ();
+diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/symscope.cc
+--- a/libinterp/corefcn/symscope.cc	Tue Dec 29 12:38:57 2026 -0800
++++ b/libinterp/corefcn/symscope.cc	Fri Jan 01 07:07:48 2027 -0800
+@@ -231,6 +231,44 @@
+ }
+ 
+ void
++symbol_scope::symbol_scope_rep::set_anon_fcn_parent (const std::shared_ptr<symbol_scope::symbol_scope_rep>& parent)
++{
++  set_parent (parent);
++  set_primary_parent (parent);
++
++  if (parent)
++    {
++      if (! parent->m_anon_fcns)
++        parent->m_anon_fcns = std::make_shared<char> ();
++
++      m_parent_anon_fcns = parent->m_anon_fcns;
++    }
++}
++
++bool
++symbol_scope::symbol_scope_rep::is_in_use () const
++{
++  if (! m_persistent_values.empty () || m_anon_fcns.use_count () > 1)
++    return true;
++
++  for (const auto& nm_fcn : m_subfunctions)
++    {
++      const octave_value& fcn = nm_fcn.second;
++
++      // Function handles hold another reference to the function.
++      if (fcn.islocked () || fcn.get_count () > 1)
++        return true;
++
++      octave_user_code *code = fcn.user_code_value (true);
++
++      if (code && code->scope ().is_in_use ())
++        return true;
++    }
++
++  return false;
++}
++
++void
+ symbol_scope::symbol_scope_rep::cache_dir_name (const std::string& name)
+ {
+   m_dir_name = sys::canonicalize_file_name (name);
+diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/symscope.h
+--- a/libinterp/corefcn/symscope.h	Tue Dec 29 12:38:57 2026 -0800
++++ b/libinterp/corefcn/symscope.h	Fri Jan 01 07:07:48 2027 -0800
+@@ -130,6 +130,7 @@
+       new_sid->m_dir_name = m_dir_name;
+       new_sid->m_parent = m_parent;
+       new_sid->m_primary_parent = m_primary_parent;
++      new_sid->m_parent_anon_fcns = m_parent_anon_fcns;
+       new_sid->m_children = m_children;
+       new_sid->m_nesting_depth = m_nesting_depth;
+       new_sid->m_is_static = m_is_static;
+@@ -150,6 +151,10 @@
+       return p == m_persistent_values.end () ? octave_value () : p->second;
+     }
+ 
++    // TRUE if this scope or one of its subfunctions has persistent values,
++    // is locked, or is used by a function handle.
++    bool is_in_use () const;
++
+     symbol_record find_symbol (const std::string& name)
+     {
+       auto p = m_symbols.find (name);
+@@ -264,6 +269,8 @@
+ 
+     void set_primary_parent (const std::shared_ptr<symbol_scope_rep>& parent);
+ 
++    void set_anon_fcn_parent (const std::shared_ptr<symbol_scope_rep>& parent);
++
+     void cache_fcn_file_name (const std::string& name)
+     {
+       m_fcn_file_name = name;
+@@ -353,6 +360,15 @@
+ 
+     std::weak_ptr<symbol_scope_rep> m_primary_parent;
+ 
++    //! Counts the anonymous functions that were created in this scope and
++    //! still exist, because they don't own their parent scope.
++
++    std::shared_ptr<char> m_anon_fcns;
++
++    //! In the scope of an anonymous function, m_anon_fcns of its parent.
++
++    std::shared_ptr<char> m_parent_anon_fcns;
++
+     //! Child nested functions.
+ 
+     std::vector<symbol_scope> m_children;
+@@ -486,6 +502,11 @@
+     return m_rep ? m_rep->persistent_varval (data_offset) : octave_value ();
+   }
+ 
++  bool is_in_use () const
++  {
++    return m_rep ? m_rep->is_in_use () : false;
++  }
++
+   symbol_record find_symbol (const std::string& name)
+   {
+     return m_rep ? m_rep->find_symbol (name) : symbol_record ();
+@@ -627,6 +648,12 @@
+       m_rep->set_parent (p.get_rep ());
+   }
+ 
++  void set_anon_fcn_parent (const symbol_scope& p)
++  {
++    if (m_rep)
++      m_rep->set_anon_fcn_parent (p.get_rep ());
++  }
++
+   void set_primary_parent (const symbol_scope& p)
+   {
+     if (m_rep)
+diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/symtab.cc
+--- a/libinterp/corefcn/symtab.cc	Tue Dec 29 12:38:57 2026 -0800
++++ b/libinterp/corefcn/symtab.cc	Fri Jan 01 07:07:48 2027 -0800
+@@ -520,6 +520,13 @@
+     (p++)->second.clear_mex_function ();
+ }
+ 
++void
++symbol_table::free_parsed_files ()
++{
++  for (auto& nm_finfo : m_fcn_table)
++    nm_finfo.second.free_parsed_files ();
++}
++
+ // Insert INF_CLASS in the set of class names that are considered
+ // inferior to SUP_CLASS.  Return FALSE if INF_CLASS is currently
+ // marked as superior to SUP_CLASS.
+diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/symtab.h
+--- a/libinterp/corefcn/symtab.h	Tue Dec 29 12:38:57 2026 -0800
++++ b/libinterp/corefcn/symtab.h	Fri Jan 01 07:07:48 2027 -0800
+@@ -153,6 +153,10 @@
+ 
+   void clear_mex_functions ();
+ 
++  // Free parsed code that can be read again from its file without losing
++  // anything.
++  void free_parsed_files ();
++
+   bool set_class_relationship (const std::string& sup_class,
+                                const std::string& inf_class);
+ 
+diff -r b87aa355fbe7 -r 5360f9778915 libinterp/parse-tree/pt-eval.cc
+--- a/libinterp/parse-tree/pt-eval.cc	Tue Dec 29 12:38:57 2026 -0800
++++ b/libinterp/parse-tree/pt-eval.cc	Fri Jan 01 07:07:48 2027 -0800
+@@ -3466,8 +3466,7 @@
+ 
+   symbol_scope parent_scope = get_current_scope ();
+ 
+-  new_scope.set_parent (parent_scope);
+-  new_scope.set_primary_parent (parent_scope);
++  new_scope.set_anon_fcn_parent (parent_scope);
+ 
+   tree_expression *expr = afh.expression ();
+   if (expr)
+diff -r b87aa355fbe7 -r 5360f9778915 test/json-link/README.md
+--- a/test/json-link/README.md	Tue Dec 29 12:38:57 2026 -0800
++++ b/test/json-link/README.md	Fri Jan 01 07:07:48 2027 -0800
+@@ -122,6 +122,7 @@
+ | `plot.tst` | `GNUTERM=svg` and plot destination 1; `show-static-plot` with `term = "svg"`, SVG content, and a `command_number` matching the prompt; multiple figures; `imagesc` with embedded PNG data; a small `--json-max-len` produces `message-too-long` and no plot. |
+ | `url.tst` | `urlread` GET and POST (`url`, a flat `param` list, `action`); `urlwrite` writes binary bytes exactly; a `[false, msg]` answer raises an error, or with three outputs returns the message instead; an invalid base64 answer reports `failed decoding base64`; `webread` and `webwrite` send the expected `action`; timeout, user agent, credentials and header fields are sent in `options`. |
+ | `dialogs.tst` | `questdlg`, `inputdlg` and `listdlg` with the server's fixed answers; `uigetfile`, `uigetdir` and `uiputfile` are cancelled, unless `uiputfile` has a suggested name; `edit` of an existing `.m` file sends `edit-file` with the full path; `edit` of a new `.m` file sends `prompt-new-edit-file`, creates the file, then sends `edit-file`; `edit` of a new `.txt` file creates it. |
++| `startup.tst` | Parsed code is freed after the startup files, and read again when needed; persistent variables, locked functions, functions defined by startup code, and local functions of classdef files are kept; the kernel doesn't use huge pages for the heap. |
+ 
+ Single-process checks are in-file `%!` tests rather than tests here:
+ 
+diff -r b87aa355fbe7 -r 5360f9778915 test/json-link/module.mk
+--- a/test/json-link/module.mk	Tue Dec 29 12:38:57 2026 -0800
++++ b/test/json-link/module.mk	Fri Jan 01 07:07:48 2027 -0800
+@@ -6,7 +6,8 @@
+   %reldir%/output.tst \
+   %reldir%/plot.tst \
+   %reldir%/url.tst \
+-  %reldir%/dialogs.tst
++  %reldir%/dialogs.tst \
++  %reldir%/startup.tst
+ 
+ TEST_FILES += $(json_link_TEST_FILES)
+ 
+diff -r b87aa355fbe7 -r 5360f9778915 test/json-link/startup.tst
+--- /dev/null	Thu Jan 01 00:00:00 1970 +0000
++++ b/test/json-link/startup.tst	Fri Jan 01 07:07:48 2027 -0800
+@@ -0,0 +1,152 @@
++## With --json-sock, Octave frees parsed code after the site-wide startup
++## files.  A PKG_ADD file stands in for the startup code.
++
++%!function write_file (dir, name, varargin)
++%!  fid = fopen (fullfile (dir, name), "wt");
++%!  fprintf (fid, "%s\n", varargin{:});
++%!  fclose (fid);
++%!endfunction
++
++%!function dir = make_startup_dir ()
++%!  dir = tempname ();
++%!  mkdir (dir);
++%!  mkdir (dir, "private");
++%!  write_file (dir, "su_plain.m",
++%!              "function r = su_plain (x)", "r = su_sub (x) + su_priv ();", "end",
++%!              "function r = su_sub (x)", "r = 2 * x;", "end");
++%!  write_file (fullfile (dir, "private"), "su_priv.m",
++%!              "function r = su_priv ()", "r = 100;", "end");
++%!  write_file (dir, "su_count.m",
++%!              "function r = su_count ()", "persistent n = 0;", "r = ++n;", "end");
++%!  write_file (dir, "su_subcount.m",
++%!              "function r = su_subcount ()", "r = su_next ();", "end",
++%!              "function r = su_next ()", "persistent n = 0;", "r = ++n;", "end");
++%!  write_file (dir, "su_lock.m",
++%!              "function su_lock ()", "mlock ();", "end");
++%!  write_file (dir, "su_sublock.m",
++%!              "function su_sublock ()", "su_locked ();", "end",
++%!              "function su_locked ()", "mlock ();", "end");
++%!  ## Each file returns one kind of handle, which needs su_sub of its file.
++%!  handles = {"su_h_sub", "@su_outer"; "su_h_anon", "@() su_sub ()";
++%!             "su_h_eval", "eval ('@() su_sub ()')";
++%!             "su_h_nested", "@() feval (@() su_sub ())";
++%!             "su_h_event", "@(varargin) printf ('event=%d\\n', su_sub ())"};
++%!  for i = 1:rows (handles)
++%!    write_file (dir, [handles{i,1} ".m"],
++%!                ["function h = " handles{i,1} " ()"],
++%!                ["h = " handles{i,2} ";"], "end",
++%!                "function r = su_outer ()", "r = su_sub ();", "end",
++%!                "function r = su_sub ()", "r = 7;", "end");
++%!  endfor
++%!  write_file (fullfile (dir, "private"), "su_h_priv.m",
++%!              "function r = su_h_priv ()", "r = su_sub ();", "end",
++%!              "function r = su_sub ()", "r = 7;", "end");
++%!  write_file (dir, "su_h_private.m",
++%!              "function [h, a] = su_h_private ()",
++%!              "h = @su_h_priv;", "a = @() su_h_priv ();", "end");
++%!  ## Handles that exist only for a while don't keep the file.
++%!  write_file (dir, "su_h_gone.m",
++%!              "function r = su_h_gone ()", "h = @su_sub;",
++%!              "r = h () + feval (@() su_sub ());", "end",
++%!              "function r = su_sub ()", "r = 7;", "end");
++%!  write_file (dir, "su_class.m",
++%!              "classdef su_class", "methods",
++%!              "function r = go (obj)", "r = su_local (1);", "end", "end", "end",
++%!              "function r = su_local (x)", "r = x + 41;", "end");
++%!  write_file (dir, "PKG_ADD",
++%!              "function su_cmdline (), disp ('cmdline kept'); end",
++%!              "su_plain (1);", "su_count ();", "su_subcount ();", "su_lock ();",
++%!              "su_object = su_class ();", "su_object.go ();",
++%!              "su_sublock ();", "su_h_gone ();",
++%!              "su_hs = {su_h_sub(), su_h_anon(), su_h_eval(), su_h_nested()};",
++%!              "[su_hp, su_ha] = su_h_private ();",
++%!              "set (0, 'userdata', su_h_event ());");
++%!  ## Octave can parse a file again if it has just been written, which resets
++%!  ## its state, so make the files older.
++%!  status = system (sprintf ('touch -t 202001010000 "%s"/*.m "%s"/private/*.m',
++%!                            dir, dir));
++%!  assert (status, 0);
++%!endfunction
++
++## Runs code in a new session that had the startup code, and waits for OUT.
++%!function check_session (code, out)
++%!  dir = make_startup_dir ();
++%!  h = [];
++%!  unwind_protect
++%!    exe = fullfile (dir, "run.sh");
++%!    write_file (dir, "run.sh", "#!/bin/sh",
++%!                sprintf ('exec "%s" --path "%s" "$@"',
++%!                         getenv ("OCTAVE_JSON_TEST_EXECUTABLE"), dir));
++%!    assert (system (sprintf ('chmod +x "%s"', exe)), 0);
++%!    h = oo_start ("timeout", 20, "executable", exe);
++%!    [h, ev] = oo_cmd (h, code);
++%!    [h, found] = oo_wait_stdout (h, out, 5);
++%!    assert (! isempty (found), "stdout: %s\nstderr: %s",
++%!            char (h.stdout), char (h.stderr));
++%!  unwind_protect_cleanup
++%!    if (! isempty (h))
++%!      oo_stop (h);
++%!    endif
++%!    confirm_recursive_rmdir (false, "local");
++%!    rmdir (dir, "s");
++%!  end_unwind_protect
++%!endfunction
++
++## The code of functions without state is freed, and read again when needed.
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! code = ['s = __dump_symtab_info__ ("su_plain"); ' ...
++%!         'p = __dump_symtab_info__ ("su_priv"); ' ...
++%!         'printf ("%s|%d|%d\n", s.function_on_path.type, ' ...
++%!         'isempty (p.private_functions), su_plain (4))'];
++%! check_session (code, '<unknown type>\|1\|108\n');
++
++## Persistent variables keep their values, also in subfunctions.
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! check_session ('printf ("%d|%d\n", su_count (), su_subcount ())', '2\|2\n');
++
++## Locked functions stay locked.
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! check_session ('printf ("locked=%d\n", mislocked ("su_lock"))', 'locked=1\n');
++
++## A lock of a subfunction keeps the file.
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! code = ['s = __dump_symtab_info__ ("su_sublock"); ' ...
++%!         'printf ("kept=%d\n", isfield (s.function_on_path, "user_code"))'];
++%! check_session (code, 'kept=1\n');
++
++## Handles to subfunctions, and anonymous functions that call them, work.
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! check_session ('printf ("%d|", cellfun (@(h) h (), su_hs)), disp ("")',
++%!                '7\|7\|7\|7\|\n');
++
++## The same for a private function.
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! check_session ('printf ("%d|%d\n", su_hp (), su_ha ())', '7\|7\n');
++
++## The same for a handle that isn't in the workspace.
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! check_session ('feval (get (0, "userdata"))', 'event=7\n');
++
++## Handles that no longer exist don't keep the file.
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! code = ['s = __dump_symtab_info__ ("su_h_gone"); ' ...
++%!         'printf ("type:%s\n", s.function_on_path.type)'];
++%! check_session (code, 'type:<unknown type>\n');
++
++## Functions defined by startup code, such as Octave Online's clear, have no
++## file that they can be read from again.
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! check_session ('su_cmdline ()', 'cmdline kept\n');
++
++## Local functions of a classdef file are not read again with the class.
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! check_session ('printf ("%d\n", su_object.go ())', '(^|\n)42\n');
++
++## The kernel must not merge the heap into huge pages, which would allocate
++## the freed memory again.  "nh" is the flag of MADV_NOHUGEPAGE; the first
++## [heap] mapping is the one that existed at startup.
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python () && exist ("/sys/kernel/mm/transparent_hugepage", "dir") && ! isempty (strfind (fileread ("/proc/self/smaps"), "[heap]"))
++%! code = ['s = fileread ("/proc/self/smaps"); ' ...
++%!         's = s(strfind (s, "[heap]")(1):end); ' ...
++%!         'printf ("flags:%s\n", regexp (s, "VmFlags:([^\n]*)", "tokens", "once"){1})'];
++%! check_session (code, 'flags:[^\n]* nh( |\n)');
