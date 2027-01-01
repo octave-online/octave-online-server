@@ -51,22 +51,6 @@ const pending = () => new Promise(() => {});
 
 /* eslint-disable no-unused-vars -- `...args` are currently unused in most of the functions. */
 class MockRedisClient extends EventEmitter {
-	pSubscribe(name, ...args) {
-		mlog.trace("Ignoring pSubscribe:", name);
-		return pending();
-	}
-	subscribe(name, ...args) {
-		mlog.trace("Ignoring subscribe:", name);
-		return pending();
-	}
-	scriptLoad(name, ...args) {
-		mlog.trace("Ignoring scriptLoad:", name);
-		return pending();
-	}
-	evalSha(name, ...args) {
-		mlog.trace("Ignoring evalSha:", name);
-		return pending();
-	}
 	eval(name, ...args) {
 		mlog.trace("Ignoring eval:", name);
 		return pending();

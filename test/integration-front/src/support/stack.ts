@@ -119,6 +119,13 @@ export class Stack {
 		this.clients.forEach((client) => client.fail(err));
 	};
 
+	// Nothing is saved, so the new server is empty.
+	public async restartRedis(): Promise<void> {
+		const { port } = this.redis;
+		await this.redis.proc.stop();
+		this.redis = await Redis.start(this.dir, this.onExit, { port });
+	}
+
 	// A test can call startBack and startFront again after it has killed the process.
 	public async startBack(): Promise<void> {
 		this.back = this.backServer.start(this.configPath, this.onExit);

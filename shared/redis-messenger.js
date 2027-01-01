@@ -20,7 +20,6 @@
 
 "use strict";
 
-const crypto = require("crypto");
 const EventEmitter = require("events");
 const { MultiErrorReply } = require("redis");
 const logger = require("./logger");
@@ -52,7 +51,9 @@ class RedisMessenger extends EventEmitter {
 		});
 		this._client.on("ready", () => {
 			this._log.trace("Redis ready");
+			this._loadScripts();
 		});
+		this._client.on("error", () => this._forgetScripts());
 	}
 
 	// PUBLIC METHODS
@@ -81,9 +82,23 @@ class RedisMessenger extends EventEmitter {
 
 	_addScripts(sources) {
 		for (const [memo, source] of Object.entries(sources)) {
-			const sha = crypto.createHash("sha1").update(source).digest("hex");
-			this._scripts = { ...this._scripts, [memo]: { source, sha } };
-			this._client.scriptLoad(source).catch(this._handleError.bind(this));
+			this._scripts = { ...this._scripts, [memo]: { source, sha: null } };
+		}
+		if (this._client.isReady) this._loadScripts();
+	}
+
+	_loadScripts() {
+		for (const script of Object.values(this._scripts || {})) {
+			this._client.scriptLoad(script.source).then((sha) => {
+				script.sha = sha;
+			}, this._handleError.bind(this));
+		}
+	}
+
+	// After a connection error, Redis may have been restarted.
+	_forgetScripts() {
+		for (const script of Object.values(this._scripts || {})) {
+			script.sha = null;
 		}
 	}
 
@@ -463,14 +478,14 @@ class RedisMessenger extends EventEmitter {
 
 		this._log.trace("Subscribing to channel:", channel);
 
-		this._subscription = this._client.subscribe(channel, (message) => {
+		this._subscription = this._whenReady(() => this._client.subscribe(channel, (message) => {
 			try {
 				let obj = JSON.parse(message);
 				this.emit("_message", obj);
 			} catch (err) {
 				this._handleError(err);
 			}
-		}).catch(this._handleError.bind(this));
+		}));
 		return this;
 	}
 
@@ -483,7 +498,7 @@ class RedisMessenger extends EventEmitter {
 
 		const regex = new RegExp(`^${chanFn("([^:]+)")}$`);
 
-		this._subscription = this._client.pSubscribe(pattern, (message, channel) => {
+		this._subscription = this._whenReady(() => this._client.pSubscribe(pattern, (message, channel) => {
 			const match = regex.exec(channel);
 			if (!match) {
 				this._log.error("pmessage result does not match regex", pattern, channel);
@@ -496,7 +511,7 @@ class RedisMessenger extends EventEmitter {
 			} catch (err) {
 				this._handleError(err);
 			}
-		}).catch(this._handleError.bind(this));
+		}));
 		return this;
 	}
 
@@ -506,14 +521,26 @@ class RedisMessenger extends EventEmitter {
 
 		this._log.trace("Subscribing to expiring keys");
 
-		this._subscription = this._client.subscribe("__keyevent@0__:expired", (message, channel) => {
+		this._subscription = this._whenReady(() => this._client.subscribe("__keyevent@0__:expired", (message, channel) => {
 			this._mlog.trace("Received expire message", channel, message);
 			const match = /^oo:\w+:(\w+)$/.exec(message);
 			if (match) {
 				this._log.trace("Matched sesscode in expire message");
 				this.emit("_message", match[1], message);
 			}
-		}).catch(this._handleError.bind(this));
+		}));
+	}
+
+	// node-redis 6.4 loses the messages of a subscription that is queued while a connection attempt fails, so subscribe only once connected.  node-redis renews the subscription after later reconnects.
+	_whenReady(subscribe) {
+		return new Promise((resolve) => {
+			const attempt = () => subscribe().then(resolve, (err) => {
+				this._handleError(err);
+				this._client.once("ready", attempt);
+			});
+			if (this._client.isReady) attempt();
+			else this._client.once("ready", attempt);
+		});
 	}
 
 	_runScript(memo, keys, args, next) {
@@ -527,7 +554,8 @@ class RedisMessenger extends EventEmitter {
 			keys,
 			arguments: args.map((arg) => typeof arg === "number" ? String(arg) : arg)
 		};
-		const result = this._client.evalSha(sha, options).catch((err) => {
+		// EVAL until the script is known to be loaded, because a retry would run after commands that were sent later.
+		const result = !sha ? this._client.eval(source, options) : this._client.evalSha(sha, options).catch((err) => {
 			if (!err.message.startsWith("NOSCRIPT")) throw err;
 			return this._client.eval(source, options);
 		});
