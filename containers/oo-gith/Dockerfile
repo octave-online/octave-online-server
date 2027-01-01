@@ -53,9 +53,8 @@ RUN \
 
 # NodeSource
 RUN \
-	curl -s https://deb.nodesource.com/gpgkey/nodesource.gpg.key | apt-key add - && \
-	echo 'deb https://deb.nodesource.com/node_16.x jammy main' > /etc/apt/sources.list.d/nodesource.list && \
-	echo 'deb-src https://deb.nodesource.com/node_16.x jammy main' >> /etc/apt/sources.list.d/nodesource.list
+	curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor -o /usr/share/keyrings/nodesource.gpg && \
+	echo 'deb [signed-by=/usr/share/keyrings/nodesource.gpg] https://deb.nodesource.com/node_26.x nodistro main' > /etc/apt/sources.list.d/nodesource.list
 
 ####################
 # MAIN BUILD RULES #
@@ -114,7 +113,7 @@ RUN \
 	sed -i "s/	error_log .*/	error_log \/dev\/stderr;/" /etc/nginx/nginx.conf && \
 	(cd /etc/nginx/sites-enabled && rm default) && \
 	(cd /etc/nginx/sites-enabled && ln -s ../sites-available/oo.conf) && \
-	export GITH_HOST=$(node -e "console.log(require('/srv/oo/projects/shared').config.gith.hostname)") && \
+	export GITH_HOST=$(node -e "console.log(require('/srv/oo/projects/shared/config').gith.hostname)") && \
 	echo "Gith Host: $GITH_HOST" && \
 	sed -i "s/oo-utils/$GITH_HOST/g" /etc/nginx/sites-available/oo.conf
 
