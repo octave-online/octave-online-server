@@ -30,20 +30,15 @@ import I18nextFsBackend = require("i18next-fs-backend");
 import I18nextMiddleware = require("i18next-http-middleware");
 import PseudoLocalization = require("pseudo-localization");
 import Passport = require("passport");
-import ReCAPTCHA = require("recaptcha2");
 import ServeStatic = require("serve-static");
 import Siofu = require("socketio-file-upload");
 
 import * as SessionMiddleware from "./session_middleware";
 import * as Patreon from "./patreon";
+import { verifyRecaptcha } from "./recaptcha";
 import { config, logger } from "./shared_wrap";
 
 const log = logger("express-setup");
-
-const recaptcha = new ReCAPTCHA({
-	siteKey: config.recaptcha.siteKey,
-	secretKey: config.recaptcha.secretKey,
-});
 
 const PORT = process.env.PORT || config.front.listen_port;
 const STATIC_PATH_1 = Path.join(__dirname, "..", "..", config.front.static_path);
@@ -206,16 +201,17 @@ export function init(buildData: BuildData){
 			failureRedirect: "/auth/failure"
 		}))
 		.post("/auth/tok", function(req, res, next) {
-			recaptcha.validateRequest(req, req.ip!).then(function(){
-				// validated and secure
-				log.trace("/auth/tok: ReCAPTCHA OK");
-				next();
-			}).catch(function(errorCodes){
+			verifyRecaptcha(config.recaptcha.secretKey, req.body?.["g-recaptcha-response"], req.ip).then(function(errorCodes){
+				if (errorCodes.length === 0) {
+					// validated and secure
+					log.trace("/auth/tok: ReCAPTCHA OK");
+					return next();
+				}
 				// invalid
 				// NOTE: The "p" field is a honeypot in /auth/tok.
-				log.info("/auth/tok: ReCAPTCHA Failure: Query:", JSON.stringify(req.body), "Message:", recaptcha.translateErrors(errorCodes));
+				log.info("/auth/tok: ReCAPTCHA Failure: Query:", JSON.stringify(req.body), "Errors:", errorCodes);
 				res.status(400).render("captcha_error", { config });
-			});
+			}).catch(next);
 		}, Passport.authenticate("easy"), function(req, res) {
 			res.redirect("/auth/entry?s=" + encodeURIComponent(req.body && req.body.s));
 		})
@@ -225,17 +221,18 @@ export function init(buildData: BuildData){
 		.post("/auth/pwd", function(req, res, next) {
 			// One star to disable ReCAPTCHA; two stars to enable it
 			/*/
-			recaptcha.validateRequest(req, req.ip!).then(function(){
-				// validated and secure
-				log.trace("/auth/pwd: ReCAPTCHA OK");
-				next();
-			}).catch(function(errorCodes){
+			verifyRecaptcha(config.recaptcha.secretKey, req.body?.["g-recaptcha-response"], req.ip).then(function(errorCodes){
+				if (errorCodes.length === 0) {
+					// validated and secure
+					log.trace("/auth/pwd: ReCAPTCHA OK");
+					return next();
+				}
 				// invalid
 				// NOTE: "p" could contain plaintext passwords, so scrub it from the log
-				if ("p" in req.body) req.body.p = "<redacted>";
-				log.info("/auth/pwd: ReCAPTCHA Failure: Query:", JSON.stringify(req.body), "Message:", recaptcha.translateErrors(errorCodes));
+				if (req.body && "p" in req.body) req.body.p = "<redacted>";
+				log.info("/auth/pwd: ReCAPTCHA Failure: Query:", JSON.stringify(req.body), "Errors:", errorCodes);
 				res.status(400).render("captcha_error", { config });
-			});
+			}).catch(next);
 			/*/
 			next();
 			/**/
