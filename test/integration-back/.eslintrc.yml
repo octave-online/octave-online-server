@@ -15,3 +15,8 @@ rules:
   '@typescript-eslint/no-non-null-assertion': off
   # Interfaces that act as interfaces for the purposes of class hierarchy should be prefixed with I; other interfaces, such as those used for declaring object structure, don't need to be prefixed with I
   '@typescript-eslint/interface-name-prefix': off
+  # Some libraries have no types, so they are loaded with require()
+  '@typescript-eslint/no-require-imports': off
+  '@typescript-eslint/no-unused-vars':
+    - warn
+    - caughtErrors: none
