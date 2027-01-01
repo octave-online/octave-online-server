@@ -24,7 +24,7 @@ import Path = require("path");
 import BodyParser = require("body-parser");
 import Compression = require("compression");
 import Express = require("express");
-import Flatten = require("flat");
+import Flat = require("flat");
 import I18next = require("i18next");
 import I18nextFsBackend = require("i18next-fs-backend");
 import I18nextMiddleware = require("i18next-http-middleware");
@@ -96,17 +96,17 @@ function getCurrentLanguage(req: Express.Request, buildData: BuildData) {
 function getJSTranslations(req: Express.Request, t: Translate) {
 	// Get the JavaScript translations
 	let oo_translations: {[key: string]: string} = {};
-	let jsKeys: {[key: string]: unknown} = Flatten((req as any).i18n.getDataByLanguage("en").translation.javascript);
+	let jsKeys: {[key: string]: unknown} = Flat.flatten((req as any).i18n.getDataByLanguage("en").translation.javascript);
 	for (let key of Object.keys(jsKeys)) {
 		let key_string = key as string;
 		oo_translations[key_string] = t(`javascript.${key_string}`, { config });
 	}
-	let commonKeys: {[key: string]: unknown} = Flatten((req as any).i18n.getDataByLanguage("en").translation.common);
+	let commonKeys: {[key: string]: unknown} = Flat.flatten((req as any).i18n.getDataByLanguage("en").translation.common);
 	for (let key of Object.keys(commonKeys)) {
 		let key_string = key as string;
 		oo_translations["common." + key_string] = t(`common.${key_string}`, { config });
 	}
-	let constantsKeys: {[key: string]: unknown} = Flatten((req as any).i18n.getDataByLanguage("en").translation.constants);
+	let constantsKeys: {[key: string]: unknown} = Flat.flatten((req as any).i18n.getDataByLanguage("en").translation.constants);
 	for (let key of Object.keys(constantsKeys)) {
 		let key_string = key as string;
 		oo_translations["constants." + key_string] = t(`constants.${key_string}`, { config });
