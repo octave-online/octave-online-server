@@ -18,7 +18,7 @@
  * <https://www.gnu.org/licenses/>.
  */
 
-import MongoStore = require("connect-mongo");
+import { MongoStore } from "connect-mongo";
 import Express = require("express");
 import ExpressSession = require("express-session");
 import Mongoose = require("mongoose");
@@ -36,10 +36,7 @@ export function init() {
 		let options = {
 			client: Mongoose.connection.getClient(),
 		};
-		// Can't solve the following TS error:
-		// "src/session_middleware.ts:39:20 - error TS2589: Type instantiation is excessively deep and possibly infinite"
-		let mongoStore = (<any>MongoStore).create(options);
-		store = mongoStore;
+		store = MongoStore.create(options);
 	} else {
 		log.warn("mongo disabled; using MemoryStore");
 		store = new ExpressSession.MemoryStore() as ExpressSession.Store;
