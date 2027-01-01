@@ -13,7 +13,6 @@
     "node": "26.x"
   },
   "dependencies": {
-    "async": "^3.2.6",
     "debug-logger": "^0.4.1",
     "deepmerge": "^2.2.1",
     "hjson": "^3.2.2",

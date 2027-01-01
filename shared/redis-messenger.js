@@ -151,13 +151,15 @@ class RedisMessenger extends EventEmitter {
 		this._runScript("get-sesscode", [channel], [config.worker.token], (err, result) => {
 			if (err) this._handleError(err);
 			if (result === -1) return next(null, null, null);
+			let content;
 			try {
-				let content = JSON.parse(result[1]);
+				content = JSON.parse(result[1]);
 				this.touchOutput(result[0]);
-				next(null, result[0], content);
 			} catch (err) {
-				next(err, null, null);
+				return next(err, null, null);
 			}
+			// Outside the try block, so that an error from the callback doesn't call it again
+			next(null, result[0], content);
 		});
 	}
 
