@@ -70,22 +70,24 @@ export async function getFreePort(): Promise<number> {
 export class Redis {
 	private cliCommand = findCommand(["valkey-cli", "redis-cli"]);
 
-	private constructor(public readonly proc: Proc, public readonly port: number) {}
+	private constructor(public readonly proc: Proc, public readonly port: number, private cliArgs: string[]) {}
 
-	public static async start(dir: string, onUnexpectedExit: (proc: Proc) => void): Promise<Redis> {
+	// "args" are added to the server's command line, and "cliArgs" to the ones of cli().  Pass "port" to restart a server.
+	public static async start(dir: string, onUnexpectedExit: (proc: Proc) => void, options: { port?: number; args?: string[]; cliArgs?: string[] } = {}): Promise<Redis> {
 		const command = findCommand(["valkey-server", "redis-server"]);
-		const port = await getFreePort();
+		const port = options.port || await getFreePort();
 		const proc = new Proc("redis", command, [
 			"--port", String(port),
 			"--bind", "127.0.0.1", "-::1",
 			"--dir", dir,
 			"--save", "",
-			"--notify-keyspace-events", "Ex"
+			"--notify-keyspace-events", "Ex",
+			...(options.args || [])
 		], process.env, onUnexpectedExit);
 		try {
 			// PING alone could be answered by another server that took the port first.
 			await proc.waitForOutput(/Ready to accept connections/);
-			const redis = new Redis(proc, port);
+			const redis = new Redis(proc, port, options.cliArgs || []);
 			if (redis.cli("PING") !== "PONG") throw new Error("Redis did not answer PING");
 			return redis;
 		} catch(err) {
@@ -96,6 +98,6 @@ export class Redis {
 	}
 
 	public cli(...args: string[]): string {
-		return execFileSync(this.cliCommand, ["-p", String(this.port), ...args], { timeout: 5000 }).toString("utf-8").trim();
+		return execFileSync(this.cliCommand, ["-p", String(this.port), ...this.cliArgs, ...args], { timeout: 5000 }).toString("utf-8").trim();
 	}
 }

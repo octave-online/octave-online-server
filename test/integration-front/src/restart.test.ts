@@ -19,6 +19,7 @@
  */
 
 import * as assert from "assert";
+import { setTimeout as sleep } from "timers/promises";
 
 import { useStack } from "./support/stack";
 
@@ -70,4 +71,16 @@ test("when the front server restarts, the browser gets its session back", async 
 	await again.waitFor("prompt");
 	again.command("x");
 	await again.waitForOutput("stdout", "x = 5\n");
+});
+
+test("after Redis restarts, both servers reconnect and take new sessions", async (stack) => {
+	await stack.restartRedis();
+	// Messages that are published before the servers have subscribed again are lost.
+	const subscribed = () => stack.redis.cli("PUBSUB", "NUMSUB", "oo:destroy-u").split("\n")[1] !== "0" && Number(stack.redis.cli("PUBSUB", "NUMPAT")) >= 4;
+	while (!subscribed()) await sleep(50);
+	await sleep(1000);
+
+	const { client } = await stack.guest();
+	client.command("x = 5");
+	await client.waitForOutput("stdout", "x = 5\n");
 });
