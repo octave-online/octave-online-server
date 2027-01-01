@@ -99,7 +99,8 @@ class SessionImpl extends OctaveSession {
 		async.auto({
 			"commit": (_next) => {
 				this._mlog.trace("Requesting to commit changes to Git");
-				this._commit("Scripted user file commit", silent(/Out of time/, _next));
+				// The commit can finish at once, and this can run while a process that just exited is still being cleaned up.  Let that finish first, as async 1 did.
+				this._commit("Scripted user file commit", silent(/Out of time/, (err) => setImmediate(_next, err)));
 			},
 			"host": ["commit", (results, _next) => {
 				this._mlog.trace("Requesting termination of Octave host process");
