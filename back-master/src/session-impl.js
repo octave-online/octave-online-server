@@ -240,16 +240,26 @@ class HostProcessHandler extends ProcessHandler {
 
 	_doDestroy(next) {
 		async.series([
+			// This doesn't call back while there is a process to stop; _handleExit() then removes the directory.
 			super._doDestroy.bind(this),
-			(_next) => {
-				if (this.tmpdir) {
-					this._mlog.trace("Destroying tmpdir");
-					child_process.exec(`rm -rf ${this.tmpdir}`, _next);
-				} else {
-					process.nextTick(_next);
-				}
-			}
+			this._removeTmpdir.bind(this)
 		], next);
+	}
+
+	_handleExit(code, signal) {
+		super._handleExit(code, signal);
+		this._removeTmpdir((err) => {
+			if (err) this._log.error("Could not remove tmpdir:", err);
+		});
+	}
+
+	_removeTmpdir(next) {
+		if (this.tmpdir) {
+			this._mlog.trace("Destroying tmpdir");
+			child_process.exec(`rm -rf ${this.tmpdir}`, next);
+		} else {
+			process.nextTick(next);
+		}
 	}
 
 	_doDestroyProcess() {
