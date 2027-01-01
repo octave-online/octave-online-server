@@ -82,7 +82,7 @@ const SCHEMAS: Record<string, object> = {
 	//// Messages for the workspace ////
 
 	"ot.change": fields({ docId: STRING, rev: INTEGER, op: { type: "array", items: { type: ["string", "integer"] } } }),
-	"ot.cursor": fields({ docId: STRING }, { cursor: OBJECT }),
+	"ot.cursor": fields({ docId: STRING }, { cursor: fields({}, { position: NUMBER, selectionEnd: NUMBER }) }),
 
 	//// Messages for the back server ////
 
