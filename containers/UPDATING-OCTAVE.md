@@ -212,6 +212,11 @@ The cause was that Octave now keeps the tokens of all parsed code.  Three change
 - 465 `1a3fe5e7aec0`, in *pt-delimiter-list.h*: empty lists of parentheses allocate no memory.  This is the smallest change and saves the most.
 - 466 `0c20fa1cba92` and 467 `b87aa355fbe7`, in *token.h*: data that few tokens have is stored separately.
 
+468 `b7430f4a4b74` then frees the code that was parsed during startup.  It isn't in the table, because it was only measured in a local ARM build: a session with 12 packages went from 12.5 MB to 10.4 MB.
+
+- **Measure again after the session has been idle for a few minutes.**  If */sys/kernel/mm/transparent_hugepage/enabled* is `always`, the kernel can merge the heap into huge pages, which fills the freed parts again.  In the local test, this undid the saving within two minutes.
+- **Startup code must not keep handles to subfunctions**, or anonymous functions that call them.  They stop working when their file is freed.
+
 In the next update, check whether Octave has fixed any of this, so that the changeset can be dropped.  Octave's development branch has moved both files from *libinterp/parse-tree* to *liboctinterp/parse-tree*.
 
 If you can't fix a memory problem right away, the update can still be merged, but not deployed.
