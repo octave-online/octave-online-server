@@ -67,7 +67,8 @@ function runEntrypoint(t, runs) {
 	const env = { ...process.env, NODE_PATH: path.join(sharedDir, "node_modules") };
 	delete env.OO_CONFIG_PATH;
 	const result = child_process.spawnSync(process.execPath, ["entrypoint/back-selinux.js"], {
-		cwd: root, env, encoding: "utf8", timeout: 20000
+		// The entrypoint doesn't exit on SIGTERM.
+		cwd: root, env, encoding: "utf8", timeout: 20000, killSignal: "SIGKILL"
 	});
 	const monitorDir = path.join(logDir, "monitor");
 	const logs = fs.readdirSync(monitorDir).map((name) => fs.readFileSync(path.join(monitorDir, name), "utf8"));
