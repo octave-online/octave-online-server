@@ -148,6 +148,7 @@ test("only files with a text type are sent with their content", async (stack) =>
 	}
 	client.send("list");
 	const { files } = await client.waitFor("user");
-	const actual = Object.keys(names).map((name) => [name, files[name]?.isText]);
-	assert.deepStrictEqual(Object.fromEntries(actual), names);
+	const actual = Object.keys(names).map((name) => [name, { isText: files[name]?.isText, hasContent: files[name]?.content !== undefined }]);
+	const expected = Object.entries(names).map(([name, isText]) => [name, { isText, hasContent: isText }]);
+	assert.deepStrictEqual(Object.fromEntries(actual), Object.fromEntries(expected));
 });
