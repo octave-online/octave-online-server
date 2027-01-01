@@ -29,7 +29,10 @@ const test = useStack();
 
 async function tmpdirOf(stack: Stack, sessCode: string): Promise<string> {
 	// The log of a session uses the name that it had in the pool.
-	const pooled = new RegExp(`Upgraded pool session \\S+ (\\w+) ${sessCode}`).exec(stack.back.output)![1];
+	const upgraded = new RegExp(`Upgraded pool session \\S+ (\\w+) ${sessCode}`);
+	// The log can arrive after the session is ready.
+	await stack.back.waitForOutput(upgraded);
+	const pooled = upgraded.exec(stack.back.output)![1];
 	const created = new RegExp(`host-handler:${pooled}:minor\\S* Created tmpdir: (\\S+)`);
 	await stack.back.waitForOutput(created);
 	return created.exec(stack.back.output)![1];
