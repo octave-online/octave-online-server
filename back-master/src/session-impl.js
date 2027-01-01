@@ -219,6 +219,7 @@ class HostProcessHandler extends ProcessHandler {
 								setTimeout(___next, 250);
 							},
 							(___next) => {
+								if (!this._spwn) return ___next(new Error("Process exited prematurely"));
 								this._mlog.trace("Attempting to get Octave PID...");
 								pstree(this._spwn.pid, ___next);
 							},

@@ -26,12 +26,13 @@ import * as path from "path";
 import { REAL_OCTAVE_HOST } from "../../support/back";
 import { useStack } from "./support/stack";
 
-// An Octave host that exits at once if the file "fail" exists, which it removes
+// An Octave host that exits at once if the file "fail" exists.  If "quit" exists, it exits just after saying that it has started.  The file is removed.
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oo-failing-host-"));
 const fail = path.join(dir, "fail");
+const quit = path.join(dir, "quit");
 const octaveHost = path.join(dir, "octave-host");
 const realHost = REAL_OCTAVE_HOST ? `"${REAL_OCTAVE_HOST}"` : `"${process.execPath}" "${path.join(__dirname, "../../support/fake-octave-host.js")}"`;
-fs.writeFileSync(octaveHost, `#!/bin/sh\nif rm "${fail}" 2>/dev/null; then exit 1; fi\nexec ${realHost} "$@"\n`, { mode: 0o755 });
+fs.writeFileSync(octaveHost, `#!/bin/sh\nif rm "${fail}" 2>/dev/null; then exit 1; fi\nif rm "${quit}" 2>/dev/null; then echo '["set-history",{"hist":[]}]'; sleep 0.1; exit 1; fi\nexec ${realHost} "$@"\n`, { mode: 0o755 });
 process.on("exit", () => fs.rmSync(dir, { recursive: true, force: true }));
 
 const test = useStack({
@@ -47,4 +48,14 @@ test("a session whose Octave does not start is cleaned up and replaced", async (
 	const tmpdir = new RegExp(`host-handler:${failed}:minor\\S* Created tmpdir: (\\S+)`).exec(stack.back.output)![1];
 	assert.ok(!fs.existsSync(tmpdir), `${tmpdir} was left behind`);
 	await stack.session();
+	assert.doesNotMatch(stack.back.output, /Unexpected state/);
+});
+
+test("an Octave that exits right after starting does not stop the server", async (stack) => {
+	fs.writeFileSync(quit, "");
+	// Taking a session makes the server start another, which exits.
+	await stack.session();
+	await stack.back.waitForOutput(/Session failed to create[^]*Process exited prematurely|Process exited prematurely[^]*Session failed to create/);
+	await stack.session();
+	assert.doesNotMatch(stack.back.output, /Unexpected state/);
 });

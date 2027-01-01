@@ -109,11 +109,11 @@ class ProcessHandler extends StdioMessenger {
 	_handleExit(code, signal) {
 		this._log.debug("Process Exit:", code, signal);
 		this._spwn = null;
-		// Once a process is online, record its exit before telling listeners, so that they don't try to destroy it.  While it is still being created, listeners have to hear first, so that destroy() still cleans up.
-		const wasOnline = this._state === "ONLINE";
-		if (wasOnline) this._internalDestroyed(null);
+		// Record the exit before telling listeners, so that they don't try to destroy an exited process.  Not while it is still being created: the creation then fails, which calls destroy() to clean up.
+		if (this._state === "ONLINE" || this._state === "DESTROYING") {
+			this._internalDestroyed(null);
+		}
 		this.emit("message", "process-exit", { code, signal });
-		if (!wasOnline) this._internalDestroyed(null);
 
 		// TODO: when to emit this.emit("message", "octave-killed") ?
 	}
