@@ -28,6 +28,7 @@ const config = require("@oo/shared").config;
 const config2 = require("@oo/shared").config2;
 const timeLimit = require("@oo/shared").timeLimit;
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const async = require("async");
 const http = require("http");
@@ -35,7 +36,6 @@ const https = require("https");
 const uuid = require("uuid");
 const RedisQueue = require("@oo/shared").RedisQueue;
 const base58 = require("base-x").default("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz");
-const temp = require("temp");
 const onceMessage = require("@oo/shared").onceMessage;
 const child_process = require("child_process");
 const buildUrlRequest = require("./url-request");
@@ -429,7 +429,7 @@ class OctaveSession extends OnlineOffline {
 			"tmpdir": (_next) => {
 				// We need to create a working directory for the bucket git
 				this._mlog.trace("Creating tmpdir for bucket");
-				temp.mkdir("oo-", _next);
+				fs.mkdtemp(path.join(os.tmpdir(), "oo-"), _next);
 			},
 			"session": (_next) => {
 				// Create a Git session for the new bucket.

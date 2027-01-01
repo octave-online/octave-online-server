@@ -25,7 +25,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-const test = require("ava");
+const { default: test } = require("ava");
 
 const sharedDir = path.join(__dirname, "..", "shared");
 

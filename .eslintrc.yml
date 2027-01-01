@@ -7,6 +7,9 @@ parserOptions:
 globals:
   fetch: readonly
 rules:
+  no-unused-vars:
+    - error
+    - caughtErrors: none
   indent:
     - error
     - tab
