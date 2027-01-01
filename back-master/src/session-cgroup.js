@@ -98,19 +98,19 @@ class SessionCGroup {
 		});
 	}
 
-	// Never fails: an error is only logged.
+	// Never fails: an error is only logged.  If it is called again, it also waits until the group is gone.
 	destroy(next) {
 		let directory;
 		try {
 			directory = getDirectory(this.name);
 		} catch(err) {
 			this._log.error("Could not remove control group:", this.name, err);
-			return next();
+			return next(null);
 		}
 		killAndRemove(directory, (err) => {
 			if (err) this._log.error("Could not remove control group:", this.name, err);
 			else this._mlog.debug("Removed control group:", this.name);
-			next();
+			next(null);
 		});
 	}
 

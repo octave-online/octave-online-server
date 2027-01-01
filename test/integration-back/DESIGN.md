@@ -119,4 +119,4 @@ A new test should fail when the behaviour it covers is broken.  Break the produc
 | In `session-manager.js`, ignore `maxSessions` | Only "a session waits in the queue while the server is full" |
 | In `app.js`, don't call `sessionManager.terminate` in `doExit` | Only the SIGTERM test, by timing out |
 | In `session-cgroup.js`, don't write to `cgroup.kill` | The *cgroups\** tests that leave a process behind |
-| In `session-impl.js`, call `next` in `_destroyCGroup` without waiting | Only "files are committed first when the client leaves, and then the group is removed before unmounting" |
+| In `session-impl.js`, don't wait for `_cgroup.destroy` in `destroy` | Only "files are committed first when the client leaves, and then the group is removed before unmounting" |
