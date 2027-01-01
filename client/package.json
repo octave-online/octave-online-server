@@ -7,7 +7,8 @@
     "grunt": "grunt",
     "bower": "bower",
     "stylus-watch": "npm run stylus-watch:server",
-    "stylus-watch:server": "stylus --watch -o app/css/themes app/styl/themes/server"
+    "stylus-watch:server": "stylus --watch -o app/css/themes app/styl/themes/server",
+    "test": "node --check app/js/client.js"
   },
   "author": "Octave Online LLC",
   "license": "AGPL-3.0",

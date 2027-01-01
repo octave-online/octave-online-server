@@ -366,3 +366,93 @@ plot-svg-styles()
 		}
 	}
 }
+
+#oo_dialog_overlay {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	background: rgba(0, 0, 0, 0.35);
+	z-index: 250;
+	display: none;
+}
+
+#oo_dialog_overlay.oo-dialog-visible {
+	display: block;
+}
+
+#oo_dialog_box {
+	position: absolute;
+	left: 50%;
+	top: 20%;
+	transform: translateX(-50%);
+	width: min(520px, calc(100% - 40px));
+	max-height: 70%;
+	overflow: auto;
+	background-color: colorbkg;
+	color: colorfgd;
+	border: 1px solid color2;
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+	padding: 12px;
+	box-sizing: border-box;
+}
+
+#oo_dialog_title {
+	font-weight: bold;
+	margin-bottom: 8px;
+	word-wrap: break-word;
+}
+
+#oo_dialog_title:empty {
+	display: none;
+}
+
+#oo_dialog_message {
+	margin-bottom: 10px;
+	white-space: pre-wrap;
+	word-wrap: break-word;
+}
+
+#oo_dialog_message:empty {
+	display: none;
+}
+
+#oo_dialog_body:empty {
+	display: none;
+}
+
+#oo_dialog_body {
+	margin-bottom: 10px;
+}
+
+#oo_dialog_body .oo-dialog-field {
+	display: block;
+	margin-bottom: 8px;
+}
+
+#oo_dialog_body .oo-dialog-field label {
+	display: block;
+	margin-bottom: 2px;
+}
+
+#oo_dialog_body input[type="text"],
+#oo_dialog_body select {
+	width: 100%;
+	box-sizing: border-box;
+	padding: 4px;
+}
+
+#oo_dialog_body select[multiple] {
+	min-height: 120px;
+}
+
+#oo_dialog_buttons {
+	text-align: right;
+}
+
+#oo_dialog_buttons button {
+	margin-left: 8px;
+	padding: 4px 10px;
+	cursor: pointer;
+}

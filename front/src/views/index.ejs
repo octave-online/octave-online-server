@@ -275,6 +275,15 @@ with Octave Online Server.  If not, see <https://www.gnu.org/licenses/>.
 							</span>
 							<span id="payload_acknowledge_container" class="clickable" data-bind="click: acknowledgePayload"><%= t("panel.prompt.resume#btn") %></span>
 						</div>
+
+						<div id="oo_dialog_overlay" aria-hidden="true" style="display:none">
+							<div id="oo_dialog_box" role="dialog" aria-modal="true" aria-labelledby="oo_dialog_title">
+								<div id="oo_dialog_title"></div>
+								<div id="oo_dialog_message"></div>
+								<div id="oo_dialog_body"></div>
+								<div id="oo_dialog_buttons"></div>
+							</div>
+						</div>
 					</div>
 				</div>
 			</div>
