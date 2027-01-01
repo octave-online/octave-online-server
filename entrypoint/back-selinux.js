@@ -216,7 +216,7 @@ function runOnce() {
 	console.log(spawnOptions);
 	spwn = child_process.spawn("/usr/bin/env", ["node", spawnFile], spawnOptions);
 	console.log(`Starting child (${spawnFile}) with PID ${spwn.pid}`);
-	spwn.stderr.pipe(transformStream);
+	spwn.stderr.pipe(transformStream, { end: false });  // keep the log open for the next child
 	spwn.once("exit", (code, signal) => {
 		console.log(`Process exited with code ${code}, signal ${signal}`);
 		if (code !== 0) {
