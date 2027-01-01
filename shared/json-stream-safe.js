@@ -27,6 +27,12 @@ const log = require("./logger")("json-stream-safe");
 
 // This is a thin wrapper around JSONStream that recovers from parse errors.
 
+// Assigning a "__proto__" key would change the object's prototype (GHSA-mjw6-4jj6-33hc).
+// Returning undefined makes the assembler skip the key.
+function dropProtoKeys(key, value) {
+	return key === "__proto__" ? undefined : value;
+}
+
 class JSONStreamSafe extends EventEmitter {
 	constructor(stream) {
 		super();
@@ -44,7 +50,9 @@ class JSONStreamSafe extends EventEmitter {
 				log.error("JSON syntax error", err);
 				this._run();
 			})
-			.pipe(streamValues())
+			.pipe(streamValues({
+				reviver: dropProtoKeys
+			}))
 			.on("error", (err) => {
 				log.error("Could not unpack value", err);
 				this._run();
