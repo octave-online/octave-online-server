@@ -19,7 +19,7 @@
  */
 
 import Async = require("async");
-import BaseX = require("base-x");
+import BaseX from "base-x";
 import Hjson = require("hjson");
 import SocketIO = require("socket.io");
 import Uuid = require("uuid");
@@ -504,7 +504,7 @@ export class SocketHandler implements IDestroyable {
 
 		// Generate the Bucket ID
 		const bucketIdBuffer = new Buffer(16);
-		Uuid.v4(null, bucketIdBuffer, 0);
+		Uuid.v4(undefined, bucketIdBuffer, 0);
 		const bucketId = Base58.encode(bucketIdBuffer);
 
 		const bucket = new Bucket();

@@ -13,8 +13,8 @@
   "dependencies": {
     "@oo/shared": "file:../shared",
     "async": "^3.2.6",
-    "base-x": "^3.0.11",
+    "base-x": "^5.0.1",
     "ps-tree": "^1.2.0",
-    "uuid": "^2.0.3"
+    "uuid": "^14.0.3"
   }
 }

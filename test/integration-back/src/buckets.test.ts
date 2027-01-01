@@ -70,3 +70,14 @@ test("a bucket that cannot be created is reported as an error", async (stack) =>
 	await client.waitForOutput("stderr", "Encountered an error creating the bucket.");
 	assert.ok(!client.events.some((e) => e.name === "bucket-repo-created"));
 });
+
+// front sends the ID now, but back-master still makes one if there is none
+test("a bucket with no ID is given one", async (stack) => {
+	const { client } = await stack.session(testUser("no_id_publisher"));
+	client.send("save", { filename: "included.m", content: "original" });
+	await client.waitFor("saved");
+	client.send("oo.create_bucket", { butype: "readonly", filenames: ["included.m"] });
+	const { bucket_id } = await client.waitFor("bucket-repo-created");
+	assert.match(bucket_id, /^[1-9A-HJ-NP-Za-km-z]{16,22}$/);
+	assert.strictEqual(await stack.git.showBucket(bucket_id, "included.m"), "original");
+});
