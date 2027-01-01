@@ -21,9 +21,9 @@
 "use strict";
 
 const async = require("async");
-const temp = require("temp");
 const child_process = require("child_process");
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const logger = require("@oo/shared").logger;
 const OnlineOffline = require("@oo/shared").OnlineOffline;
@@ -51,7 +51,7 @@ class CappedFileSystem extends OnlineOffline {
 		async.series([
 			(_next) => {
 				this._mlog.trace("Making temp dir...");
-				temp.mkdir("oo-", (err, tmpdir) => {
+				fs.mkdtemp(path.join(os.tmpdir(), "oo-"), (err, tmpdir) => {
 					if (tmpdir) this._tmpdir = tmpdir;
 					if (!err) this._cleanups.unshift((__next) => {
 						this._mlog.trace("Removing temp dir...");
@@ -156,7 +156,7 @@ class TmpWorkDirectory extends OnlineOffline {
 		async.series([
 			(_next) => {
 				this._mlog.trace("Making directory...");
-				temp.mkdir("oo-", (err, tmpdir) => {
+				fs.mkdtemp(path.join(os.tmpdir(), "oo-"), (err, tmpdir) => {
 					if (tmpdir) this.dir = tmpdir;
 					if (!err) this._cleanups.unshift((__next) => {
 						this._mlog.trace("Removing directory...");
