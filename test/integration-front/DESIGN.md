@@ -116,5 +116,7 @@ A new test should fail when the behaviour it covers is broken.  Break the produc
 |---|---|
 | In `shared/redis-queue.js`, emit each message as soon as it loads | Only "large output arrives whole, before the prompt" |
 | In `front/src/socket_connect.ts`, don't call `destroyD` on disconnect (rebuild `front`) | "disconnecting removes the session from Redis", and tests that use `stack.leave()` |
+| In `front/src/client_messages.ts`, remove a field from a schema, or make its type stricter (rebuild `front`) | "front keeps every field that the web client sends" |
+| In `client/app/js/client.js`, add a field to a message | "the messages in this file are the ones in the web client's source code" |
 
 After changing the harness, also run the suite repeatedly, including while the CPU is busy, and check that a failed run leaves no server process behind.
