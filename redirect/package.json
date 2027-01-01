@@ -7,6 +7,9 @@
   },
   "author": "Octave Online LLC",
   "license": "AGPL-3.0",
+  "engines": {
+    "node": "26.x"
+  },
   "dependencies": {
     "@oo/shared": "file:../shared",
     "ejs": "^3.1.6",
