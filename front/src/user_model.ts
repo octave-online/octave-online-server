@@ -31,7 +31,7 @@ import { Program, IProgram } from "./program_model";
 type Err = Error | null;
 type UserModel = Mongoose.Model<IUser, {}, IUserMethods, IUserVirtuals>;
 type UserSchema = Mongoose.Schema<IUser, UserModel, IUserMethods, {}, IUserVirtuals>;
-export type HydratedUser = Mongoose.HydratedDocument<IUser, IUserMethods, IUserVirtuals>;
+export type HydratedUser = Mongoose.HydratedDocument<IUser, IUserMethods, {}, IUserVirtuals>;
 
 // Initialize the schema
 const userSchema: UserSchema = new Mongoose.Schema({
@@ -129,7 +129,7 @@ export interface IUser {
 
 // Parametrization function used by Octave Online,
 // c. January 2015 - ?
-function v2Parametrize(id: Mongoose.Types.ObjectId, email: string) {
+function v2Parametrize(id: string, email: string) {
 	// Represent a name such as "a.b@c.org" like "a_b_c_org".
 	// Note that this method may have funny results with non-english
 	// email addresses, if such a thing exists.
@@ -304,15 +304,13 @@ function randomAlphaString(length: number): string {
 }
 
 // Auto-fill static fields once, upon creation (or update for old users)
-userSchema.pre("save", function(next){
+userSchema.pre("save", function(){
 	if (!this.parametrized) {
 		this.parametrized = v2Parametrize(this.id, this.email);
 	}
 	if (!this.repo_key) {
 		this.repo_key = randomAlphaString(8);
 	}
-
-	next();
 });
 
 userSchema.method("createShareKey",
@@ -320,7 +318,7 @@ userSchema.method("createShareKey",
 	function(next?: (err: Err) => void): void {
 		this.share_key = randomAlphaString(48);
 		this.logf().trace("Creating share key", this.consoleText, this.share_key);
-		this.save(next);
+		this.save().then(() => next?.(null), next);
 	}
 );
 
@@ -328,7 +326,7 @@ userSchema.method("removeShareKey",
 	function(next?: (err: Err) => void): void {
 		this.share_key = undefined;
 		this.logf().trace("Removing share key", this.consoleText);
-		this.save(next);
+		this.save().then(() => next?.(null), next);
 	}
 );
 
@@ -339,14 +337,14 @@ userSchema.method("setPassword",
 		if (!password) {
 			process.nextTick(() => {
 				this.password_hash = "";
-				this.save(next);
+				this.save().then(() => next?.(null), next);
 			});
 		} else {
 			// To create a new password manually, run:
 			// $ node -e "require('bcrypt').hash('foo', 10, console.log)"
 			Bcrypt.hash(password, config.auth.password.salt_rounds, (err, hash) => {
 				this.password_hash = hash;
-				this.save(next);
+				this.save().then(() => next?.(null), next);
 			});
 		}
 	}
@@ -369,7 +367,7 @@ userSchema.method("touchLastActivity",
 	function(next: (err: Err) => void): void {
 		this.logf().trace("Touching last activity", this.consoleText);
 		this.last_activity = new Date();
-		this.save(next);
+		this.save().then(() => next(null), next);
 	}
 );
 
@@ -427,7 +425,7 @@ userSchema.post("init", function(){
 // Also leave out the *_override fields since the information in those fields is available via the corresponding camel-case virtuals.
 userSchema.set("toJSON", {
 	virtuals: true,
-	transform: function(doc: IUser, ret /* , options */) {
+	transform: function(doc, ret: any /* , options */) {
 		delete ret.password_hash;
 		delete ret.tier_override;
 		if (ret.patreon) {
