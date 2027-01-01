@@ -168,11 +168,6 @@ export function init(buildData: BuildData){
 				(req as any).rawBody = buf;
 			}
 		}))
-		.use(function(req, res, next) {
-			// Handlers below expect an object even when there is no body
-			req.body = req.body || {};
-			next();
-		})
 		.use(I18nextMiddleware.handle(i18next))
 		.use(Passport.initialize())
 		.use(Passport.session())
@@ -298,8 +293,7 @@ export function init(buildData: BuildData){
 	server = app.listen(PORT);
 
 	log.info("Initialized Express Server on port:", PORT);
-	// app.settings has no prototype, which the logger cannot format
-	log.debug("App Settings:", { ...(app as any).settings });
+	log.debug("App Settings:", (app as any).settings);
 
 	if (app.get("view cache") && config.front.view_cache_clear_interval) {
 		setInterval(() => {
