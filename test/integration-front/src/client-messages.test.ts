@@ -93,18 +93,41 @@ const MESSAGES: [string, object][] = [
 	["oo.reconnect", {}]
 ];
 
+// The names of the properties of an object in the source code of the web client.  Understands only the style
+// that is used there, one "name: value" on each line, and throws an exception for anything else.
+function fieldsInSource(body: string, indent: string): string[] {
+	const fields: string[] = [];
+	let nested = false;
+	for (const line of body.split("\n")) {
+		if (line.startsWith(indent + "\t")) {
+			assert.ok(nested, `Could not read: ${line}`);
+			continue;
+		}
+		if (nested && /^[})\]]+,?$/.test(line.slice(indent.length))) {
+			nested = false;
+			continue;
+		}
+		const match = /^(\w+): (.*)$/.exec(line.slice(indent.length));
+		assert.ok(!nested && line.startsWith(indent) && match, `Could not read: ${line}`);
+		fields.push(match[1]);
+		nested = /[{([]$/.test(match[2]);
+		// Another property on the same line
+		assert.ok(nested || !/,\s*["'\w]+\s*(:|,|$)/.test(match[2]), `Could not read: ${line}`);
+	}
+	return fields;
+}
+
 // The names and fields of the messages in the source code of the web client
 function messagesInSource(filename: string): [string, string[]][] {
 	const source = fs.readFileSync(path.join(ROOT, "client/app/js", filename), "utf-8");
 	const messages: [string, string[]][] = [];
-	const pattern = /^(\t+)(?:return )?OctMethods\.socket\.emit\("([^"]+)", \{(?:\n([^]*?)\n\1)?\}\);$/gm;
+	const pattern = /^(\t+)(?:return )?OctMethods\.socket\.(?:emit\("([^"]+)", |gtagStatus\()\{(?:\n([^]*?)\n\1)?\}\);$/gm;
 	for (let match = pattern.exec(source); match; match = pattern.exec(source)) {
 		const [, indent, name, body] = match;
-		const fields = (body || "").split("\n").map((line) => new RegExp(`^${indent}\t(\\w+):`).exec(line));
-		messages.push([name, fields.filter((field) => field).map((field) => field![1])]);
+		messages.push([name || "oo.gtag_status", body ? fieldsInSource(body, indent + "\t") : []]);
 	}
-	// gtagStatus gets its data from anal.js
-	const calls = source.match(/socket\.emit\("(?!oo\.gtag_status")/g) || [];
+	// gtagStatus in client.js passes on the data that it gets from anal.js.
+	const calls = source.match(/socket\.(emit\("(?!oo\.gtag_status")|gtagStatus\()/g) || [];
 	assert.strictEqual(messages.length, calls.length, `Could not read every message in ${filename}`);
 	return messages;
 }
@@ -113,7 +136,8 @@ const shape = (name: string, fields: string[]) => `${name}(${fields.sort().join(
 
 plainTest("the messages in this file are the ones in the web client's source code", () => {
 	const known = new Set([...INITS.map((data): [string, object] => ["init", data]), ...MESSAGES].map(([name, data]) => shape(name, Object.keys(data))));
-	const sent = [...messagesInSource("client.js"), ...messagesInSource("ot-handler.js")];
+	const sent = ["client.js", "ot-handler.js", "anal.js"].flatMap(messagesInSource);
+	assert.ok(sent.some(([name]) => name === "oo.gtag_status"));
 	assert.deepStrictEqual(sent.map(([name, fields]) => shape(name, fields)).filter((message) => !known.has(message)), []);
 });
 
