@@ -163,9 +163,6 @@ export function init(buildData: BuildData){
 			req.url = "/index.html";
 			next("route");
 		})
-		// Files under dot-directories are not served unless we ask
-		.use("/.well-known", ServeStatic(Path.join(STATIC_PATH_1, ".well-known"), STATIC_OPTS))
-		.use("/.well-known", ServeStatic(Path.join(STATIC_PATH_2, ".well-known"), STATIC_OPTS))
 		.use(ServeStatic(STATIC_PATH_1, STATIC_OPTS))
 		.use(ServeStatic(STATIC_PATH_2, STATIC_OPTS))
 		.use(SessionMiddleware.middleware)
