@@ -37,3 +37,18 @@ cases.forEach(([path, status]) => {
 		assert.strictEqual(res.status, status);
 	});
 });
+
+test("a sign-in form without a body fails the ReCAPTCHA check", async (stack) => {
+	const res = await fetch(stack.url + "/auth/tok", { method: "POST", signal: AbortSignal.timeout(10000) });
+	assert.strictEqual(res.status, 400);
+});
+
+test("an email sign-in without a ReCAPTCHA response is refused", async (stack) => {
+	const res = await fetch(stack.url + "/auth/tok", {
+		method: "POST",
+		body: new URLSearchParams({ s: "someone@example.com" }),
+		signal: AbortSignal.timeout(10000)
+	});
+	assert.strictEqual(res.status, 400);
+	assert.match(await res.text(), /ReCAPTCHA Failure/);
+});
