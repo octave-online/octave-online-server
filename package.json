@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "description": "Hosted GNU Octave processes served over the World Wide Web. The infrastructure that powers Octave Online.",
   "scripts": {
-    "lint": "eslint . --ext .js,.jsx,.ts,.tsx",
-    "fix": "eslint . --ext .js,.jsx,.ts,.tsx --fix"
+    "lint": "ESLINT_USE_FLAT_CONFIG=false eslint . --ext .js,.jsx,.ts,.tsx",
+    "fix": "ESLINT_USE_FLAT_CONFIG=false eslint . --ext .js,.jsx,.ts,.tsx --fix"
   },
   "repository": {
     "type": "git",
@@ -18,9 +18,9 @@
   "author": "Octave Online LLC",
   "license": "AGPL-3.0",
   "devDependencies": {
-    "@typescript-eslint/eslint-plugin": "^2.13.0",
-    "@typescript-eslint/parser": "^2.13.0",
-    "eslint": "^7.32.0",
-    "typescript": "^3.7.4"
+    "@typescript-eslint/eslint-plugin": "^8.77.0",
+    "@typescript-eslint/parser": "^8.77.0",
+    "eslint": "^9.39.5",
+    "typescript": "^6.0.3"
   }
 }
