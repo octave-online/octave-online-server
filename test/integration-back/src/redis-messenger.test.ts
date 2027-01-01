@@ -65,6 +65,12 @@ async function flush(client: any): Promise<void> {
 	await call(client, "isValid", "flush");
 }
 
+// How many pattern subscriptions the server has.  PUBSUB NUMPAT counts each pattern once, however many subscribe to it.
+function patternSubscriptions(): number {
+	const matches = redis.cli("CLIENT", "LIST").match(/ psub=\d+/g) || [];
+	return matches.reduce((sum, match) => sum + Number(match.split("=")[1]), 0);
+}
+
 const exists = (...keys: string[]) => Number(redis.cli("EXISTS", ...keys));
 const sessionKeys = (sessCode: string) => ["session", "input", "output"].map((type) => `oo:${type}:${sessCode}`);
 
@@ -100,6 +106,7 @@ after(async () => {
 
 // Sends "data" from one side to the other, and returns what the subscribers got.
 async function send(direction: "input"|"output", datas: unknown[], subscribers = 1): Promise<any[][]> {
+	const before = patternSubscriptions();
 	const received = Array.from({ length: subscribers }, (): any[] => []);
 	received.forEach((list) => {
 		const listener = messenger()[direction === "input" ? "subscribeToInput" : "subscribeToOutput"]();
@@ -109,9 +116,7 @@ async function send(direction: "input"|"output", datas: unknown[], subscribers =
 			getData((err: Error|null, data: unknown) => entry.push(err, data));
 		});
 	});
-	// PUBSUB counts patterns, not their subscribers.
-	await waitForSubscriptions(redis, 1, []);
-	await sleep(200);
+	await waitUntil(() => patternSubscriptions() === before + subscribers, "subscriptions");
 	const sender = messenger();
 	datas.forEach((data, i) => sender[direction]("abc", "name" + i, data));
 	await waitUntil(() => received.every((list) => list.length === datas.length && list.every((e) => e.length === 4)), "messages");
@@ -195,7 +200,7 @@ test("the queue gives out sessions by boosted age, and skips ones that are gone"
 	client.putSessCode("gone", 120000, content);
 	client.putSessCode("boosted", 60000, content);
 	client.putSessCodeFlavor("flavored", 0, "big", content);
-	await flush(messenger());
+	await flush(client);
 	redis.cli("DEL", "oo:session:gone");
 
 	assert.deepStrictEqual(await call(client, "getSessCode"), [null, "boosted", content]);

@@ -51,7 +51,13 @@ export function loadShared(): any {
 
 // Calls a method that ends with a Node-style callback.  Resolves with the callback's arguments.
 export function call(object: any, method: string, ...args: unknown[]): Promise<any[]> {
-	return new Promise((resolve) => object[method](...args, (...results: unknown[]) => resolve(results)));
+	return new Promise((resolve, reject) => {
+		const timer = setTimeout(() => reject(new Error(`${method} did not call back`)), 20000);
+		object[method](...args, (...results: unknown[]) => {
+			clearTimeout(timer);
+			resolve(results);
+		});
+	});
 }
 
 // Resolves when the server has the subscriptions.
