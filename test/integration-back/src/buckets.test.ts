@@ -63,6 +63,14 @@ test("a bucket with no type is read-only", async (stack) => {
 	assert.strictEqual(await change(stack, { bucket_id } as Bucket), "original");
 });
 
+test("a bucket that cannot be created is reported as an error", async (stack) => {
+	const { client } = await stack.session(testUser("failing_publisher"));
+	const bucket: Bucket = { bucket_id: randomBytes(8).toString("hex"), butype: "readonly" };
+	client.send("oo.create_bucket", { ...bucket, filenames: ["missing.m"] });
+	await client.waitForOutput("stderr", "Encountered an error creating the bucket.");
+	assert.ok(!client.events.some((e) => e.name === "bucket-repo-created"));
+});
+
 // front sends the ID now, but back-master still makes one if there is none
 test("a bucket with no ID is given one", async (stack) => {
 	const { client } = await stack.session(testUser("no_id_publisher"));

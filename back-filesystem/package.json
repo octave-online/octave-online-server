@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@oo/shared": "file:../shared",
-    "async": "^1.5.2",
+    "async": "^3.2.6",
     "charset-detector": "0.0.2",
     "debug-logger": "^0.4.1",
     "git-add-all-safe": "0.1.2",

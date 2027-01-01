@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@oo/shared": "file:../shared",
-    "async": "^1.5.2",
+    "async": "^3.2.6",
     "base-x": "^5.0.1",
     "ps-tree": "^1.2.0",
     "uuid": "^14.0.3"

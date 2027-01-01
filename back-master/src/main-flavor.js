@@ -49,7 +49,7 @@ function start(globals, next) {
 
 function startConnectionAcceptLoop(globals, next) {
 	let { sessionManager, redisScriptHandler, personality } = globals;
-	async.during(
+	async.whilst(
 		(_next) => {
 			if (!ACCEPT_CONS) return _next(null, false);
 			async.waterfall([
@@ -70,8 +70,16 @@ function startConnectionAcceptLoop(globals, next) {
 						async.waterfall([
 							(___next) => {
 								log.info("Received Session:", sessCode);
-								content.tier = "_maxima";
-								sessionManager.attach(sessCode, content);
+								// As in main-pool.js, the error must not reach RedisMessenger.
+								try {
+									// The content of a guest from an old front server is null
+									content = content || { user: null };
+									content.tier = "_maxima";
+									sessionManager.attach(sessCode, content);
+								} catch(err) {
+									log.error("Could not attach session:", sessCode, err);
+									return __next(null, true);
+								}
 								sessionManager.disablePool();
 								flavorStatusManager.stop();
 								flavorStatusManager.ignoreAll();

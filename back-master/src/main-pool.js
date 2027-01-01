@@ -76,7 +76,12 @@ function startConnectionAcceptLoop(globals, next) {
 				(sessCode, content, __next) => {
 					if (sessCode) {
 						log.info("Received Session:", sessCode);
-						sessionManager.attach(sessCode, content);
+						// Thrown from here, the error would end the process.
+						try {
+							sessionManager.attach(sessCode, content);
+						} catch(err) {
+							log.error("Could not attach session:", sessCode, err);
+						}
 					}
 
 					__next(null);
@@ -108,7 +113,7 @@ function startMaintenanceLoop(globals, next) {
 				(__next) => {
 					sessionManager.disablePool();
 					async.whilst(
-						() => { return sessionManager.numActiveSessions() > 0; },
+						(next) => { next(null, sessionManager.numActiveSessions() > 0); },
 						(__next) => { maintenanceTimer = setTimeout(__next, config.maintenance.pauseDuration); },
 						__next
 					);

@@ -172,7 +172,9 @@ class SessionManager extends EventEmitter {
 		console.assert(Object.keys(this._pool).includes(poolTier), poolTier);
 
 		// Pull from the pool
-		const localCode = Object.keys(this._pool[poolTier])[0];
+		const localCode = Object.keys(this._pool[poolTier] || {})[0];
+		// The tier may not be enabled on this server, such as "_maxima" on a pool server
+		if (!localCode) throw new Error("No pool session for tier: " + tier);
 		this._online[remoteCode] = this._pool[poolTier][localCode];
 		delete this._pool[poolTier][localCode];
 		log.info("Upgraded pool session", poolTier, localCode, remoteCode);

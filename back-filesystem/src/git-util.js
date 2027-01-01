@@ -206,7 +206,7 @@ class GitUtil {
 						return _next(new Error("Not 2xx response", { cause: response }));
 					}
 					_next();
-				}).catch(_next);
+				}, _next);
 			}
 		], next);
 	}
@@ -226,7 +226,7 @@ class GitUtil {
 						return _next(new Error("Not 2xx response", { cause: response }));
 					}
 					_next();
-				}).catch(_next);
+				}, _next);
 			}
 		], next);
 	}
