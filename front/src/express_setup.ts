@@ -65,8 +65,11 @@ export interface BuildData {
 	privacy_html?: string;
 }
 
-function getT(req: Express.Request) {
-	let t = (req as any).t as I18next.TFunction;
+// Our translations are all strings, which the i18next types can't know
+type Translate = (key: string, options?: any) => string;
+
+function getT(req: Express.Request): Translate {
+	let t = (req as any).t as Translate;
 	const requestedLanguage = (req as any).language as string;
 	if (requestedLanguage === "en-XA") {
 		let old_t = t;
@@ -90,7 +93,7 @@ function getCurrentLanguage(req: Express.Request, buildData: BuildData) {
 	return currentLanguage;
 }
 
-function getJSTranslations(req: Express.Request, t: I18next.TFunction) {
+function getJSTranslations(req: Express.Request, t: Translate) {
 	// Get the JavaScript translations
 	let oo_translations: {[key: string]: string} = {};
 	let jsKeys: {[key: string]: unknown} = Flatten((req as any).i18n.getDataByLanguage("en").translation.javascript);
