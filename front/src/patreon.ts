@@ -104,7 +104,7 @@ export function phase1(req: any, res: any, next: any) {
 			const sess = req.session;
 			const userId = sess && sess.passport && sess.passport.user;
 
-			if (userId) User.findById(userId, _next);
+			if (userId) User.findById(userId).then((user) => _next(null, user), _next);
 			else _next(null, null);
 		},
 		user: ["raw_user", ({raw_user}, _next) => {
@@ -149,7 +149,7 @@ export function phase2(req: any, res: any, next: any) {
 			const sess = req.session;
 			const userId = sess && sess.passport && sess.passport.user;
 
-			if (userId) User.findById(userId, _next);
+			if (userId) User.findById(userId).then((user) => _next(null, user), _next);
 			else _next(null, null);
 		},
 		user: ["raw_user", ({raw_user}, _next) => {
@@ -216,7 +216,7 @@ export function phase2(req: any, res: any, next: any) {
 			}).catch(_next);
 		}],
 		existingUser: ["patreonInfo", ({patreonInfo}, _next) => {
-			User.findOne({ "patreon.user_id": patreonInfo.user_id }, _next);
+			User.findOne({ "patreon.user_id": patreonInfo.user_id }).then((user) => _next(null, user), _next);
 		}],
 		resolve: ["user", "tokenObject", "patreonInfo", "existingUser", ({user, tokenObject, patreonInfo, existingUser}, _next) => {
 			log.info("Patreon Login Resolved", user.consoleText, JSON.stringify(patreonInfo));
@@ -258,7 +258,7 @@ export function revoke(req: any, res: any, next: any) {
 			const sess = req.session;
 			const userId = sess && sess.passport && sess.passport.user;
 
-			if (userId) User.findById(userId, _next);
+			if (userId) User.findById(userId).then((user) => _next(null, user), _next);
 			else _next(null, null);
 		},
 		user: ["raw_user", ({raw_user}, _next) => {

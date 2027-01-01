@@ -83,6 +83,7 @@ interface IBucketMethods {
 
 export interface IBucket extends Mongoose.Document, IBucketMethods {
 	_id: Mongoose.Types.ObjectId;
+	id: string;
 	bucket_id: string;
 	user_id: Mongoose.Types.ObjectId;
 	main?: string;
@@ -128,7 +129,7 @@ class BucketMethods implements IBucketMethods {
 	touchLastActivity(this: IBucket, next: (err: Err) => void): void {
 		this.logf().trace("Touching last activity", this.consoleText);
 		this.last_activity = new Date();
-		this.save(next);
+		this.save().then(() => next(null), next);
 	}
 
 	removeRepo(this: IBucket, next: (err: Err) => void): void {
