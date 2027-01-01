@@ -122,3 +122,33 @@ test("a Git repository inside the user's files is not saved, and its settings ar
 	assert.strictEqual(fs.existsSync(marker), false, "git ran a command from the nested repository");
 	fs.rmSync(dir, { recursive: true });
 });
+
+test("only files with a text type are sent with their content", async (stack) => {
+	const { client } = await stack.session(testUser("file_types_user"));
+	// Whether the editor opens a file depends on the MIME type of its name
+	const names: { [name: string]: boolean } = {
+		"script.m": true,
+		"SCRIPT.M": true,
+		"m": true,
+		"notes.txt": true,
+		"readme.md": true,
+		"table.csv": true,
+		"page.html": true,
+		"config.hjson": true,
+		"my.octaverc": true,
+		"data.mat": false,
+		"data.json": false,
+		"script.js": false,
+		"image.png": false,
+		"Makefile": false,
+		"two\nlines.m": false
+	};
+	for (const filename of Object.keys(names)) {
+		client.send("save", { filename, content: "x\n" });
+		assert.strictEqual((await client.waitFor("saved")).success, true);
+	}
+	client.send("list");
+	const { files } = await client.waitFor("user");
+	const actual = Object.keys(names).map((name) => [name, files[name]?.isText]);
+	assert.deepStrictEqual(Object.fromEntries(actual), names);
+});
