@@ -22,11 +22,11 @@
     "redis": "^3.1.2",
     "redis-scripto2": "^0.2.2",
     "stream-json": "^1.9.1",
-    "uuid": "^3.4.0"
+    "uuid": "^14.0.3"
   },
   "devDependencies": {
     "@oo/shared": "file:../shared",
-    "dts-gen": "^0.6.1"
+    "dts-gen": "^0.10.14"
   },
   "optionalDependencies": {
     "@google-cloud/compute": "^4.12.0",
