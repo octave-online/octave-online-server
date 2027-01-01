@@ -40,7 +40,7 @@
     "postmark": "^5.1.1",
     "pseudo-localization": "^2.4.0",
     "serve-static": "^2.2.1",
-    "simple-oauth2": "^3.4.0",
+    "simple-oauth2": "^5.1.0",
     "socket.io": "^4.8.4",
     "socketio-file-upload": "^0.7.3",
     "socketio-wildcard": "^2.0.0",
@@ -59,7 +59,7 @@
     "@types/passport-google-oauth": "^1.0.45",
     "@types/passport-local": "^1.0.38",
     "@types/serve-static": "^2.2.0",
-    "@types/simple-oauth2": "^2.5.9",
+    "@types/simple-oauth2": "^5.0.8",
     "typescript": "^7.1.2"
   }
 }
