@@ -56,4 +56,8 @@ EXPOSE 8080/tcp
 # CONFIGURATIONS #
 ##################
 
+# Without this, Google Error Reporting drops all errors.
+# Keep it below the build, which needs the development dependencies.
+ENV NODE_ENV=production
+
 CMD DEBUG=oo:* node /srv/oo/projects/front/dist/app.js
