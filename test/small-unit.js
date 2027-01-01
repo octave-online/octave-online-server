@@ -73,6 +73,35 @@ test("json byte stream", (t) => {
 	}
 });
 
+test("json stream drops __proto__ keys", (t) => {
+	const pt = new stream.PassThrough();
+	const jss = new shared.JSONStreamSafe(pt);
+
+	const objects = [];
+	jss.on("data", (data) => {
+		objects.push(data);
+	});
+
+	pt.write("{\"__proto__\":{\"polluted\":true},\"a\":\"__proto__\"}");
+	pt.write("[\"__proto__\",[{\"__proto__\":null}],{\"b\":{\"__pro");
+	pt.write("to__\":[]}}]");
+	pt.write("{\"\\u005f_proto__\":{\"polluted\":true}}");
+	pt.write("{\"__proto__\":[],\"c\":1}");
+	pt.end();
+
+	t.deepEqual(objects, [
+		{ a: "__proto__" },
+		["__proto__", [{}], { b: {} }],
+		{},
+		{ c: 1 }
+	]);
+	// deepEqual does not notice every changed prototype.
+	const parsed = [objects[0], objects[1][1][0], objects[1][2].b, objects[2], objects[3]];
+	for (const object of parsed) {
+		t.is(Object.getPrototypeOf(object), Object.prototype);
+	}
+});
+
 // Skipped when the GCP packages are installed, so that it never contacts Google Cloud.
 (shared.gcp ? test.skip : test)("logger and metrics without GCP", (t) => {
 	t.notThrows(() => shared.logger("test").info("hello"));
