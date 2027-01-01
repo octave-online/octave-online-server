@@ -69,7 +69,7 @@ async function main() {
 
 	Passport.init();
 	Middleware.init();
-	await ExpressApp.init(buildData);
+	ExpressApp.init(buildData);
 	SocketIoApp.init();
 }
 

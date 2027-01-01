@@ -24,9 +24,11 @@ import Path = require("path");
 import BodyParser = require("body-parser");
 import Compression = require("compression");
 import Express = require("express");
+import Flat = require("flat");
 import I18next = require("i18next");
 import I18nextFsBackend = require("i18next-fs-backend");
 import I18nextMiddleware = require("i18next-http-middleware");
+import PseudoLocalization = require("pseudo-localization");
 import Passport = require("passport");
 import ReCAPTCHA = require("recaptcha2");
 import ServeStatic = require("serve-static");
@@ -62,14 +64,6 @@ const STATIC_OPTS: ServeStatic.ServeStaticOptions = {
 export let app: Express.Application;
 export let server: Http.Server;
 
-// These are ES modules, so they can only be loaded with import()
-async function loadEsModules() {
-	const { flatten } = await import("flat");
-	const { pseudoLocalizeString } = await import("pseudo-localization");
-	return { flatten, pseudoLocalizeString };
-}
-let esm: Awaited<ReturnType<typeof loadEsModules>>;
-
 export interface BuildData {
 	locales_path?: string;
 	locales?: string[];
@@ -82,7 +76,7 @@ function getT(req: Express.Request) {
 	if (requestedLanguage === "en-XA") {
 		let old_t = t;
 		t = function(key: string, options: any) {
-			return esm.pseudoLocalizeString(old_t(key, options));
+			return PseudoLocalization.localize(old_t(key, options));
 		};
 	}
 	return t;
@@ -104,17 +98,17 @@ function getCurrentLanguage(req: Express.Request, buildData: BuildData) {
 function getJSTranslations(req: Express.Request, t: I18next.TFunction) {
 	// Get the JavaScript translations
 	let oo_translations: {[key: string]: string} = {};
-	let jsKeys: {[key: string]: unknown} = esm.flatten((req as any).i18n.getDataByLanguage("en").translation.javascript);
+	let jsKeys: {[key: string]: unknown} = Flat.flatten((req as any).i18n.getDataByLanguage("en").translation.javascript);
 	for (let key of Object.keys(jsKeys)) {
 		let key_string = key as string;
 		oo_translations[key_string] = t(`javascript.${key_string}`, { config });
 	}
-	let commonKeys: {[key: string]: unknown} = esm.flatten((req as any).i18n.getDataByLanguage("en").translation.common);
+	let commonKeys: {[key: string]: unknown} = Flat.flatten((req as any).i18n.getDataByLanguage("en").translation.common);
 	for (let key of Object.keys(commonKeys)) {
 		let key_string = key as string;
 		oo_translations["common." + key_string] = t(`common.${key_string}`, { config });
 	}
-	let constantsKeys: {[key: string]: unknown} = esm.flatten((req as any).i18n.getDataByLanguage("en").translation.constants);
+	let constantsKeys: {[key: string]: unknown} = Flat.flatten((req as any).i18n.getDataByLanguage("en").translation.constants);
 	for (let key of Object.keys(constantsKeys)) {
 		let key_string = key as string;
 		oo_translations["constants." + key_string] = t(`constants.${key_string}`, { config });
@@ -122,9 +116,7 @@ function getJSTranslations(req: Express.Request, t: I18next.TFunction) {
 	return oo_translations;
 }
 
-export async function init(buildData: BuildData){
-	esm = await loadEsModules();
-
+export function init(buildData: BuildData){
 	log.info("Serving static files from:", STATIC_PATH_1);
 	log.info("Loading locales from:", buildData.locales_path);
 
