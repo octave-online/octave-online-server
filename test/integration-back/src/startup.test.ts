@@ -46,6 +46,11 @@ test("a session whose Octave does not start is cleaned up and replaced", async (
 	await stack.back.waitForOutput(/Session failed to create[^]*Session successfully destroyed/);
 	const failed = /Session failed to create: (\w+)/.exec(stack.back.output)![1];
 	const tmpdir = new RegExp(`host-handler:${failed}:minor\\S* Created tmpdir: (\\S+)`).exec(stack.back.output)![1];
+	// The removal can still be running.
+	const deadline = Date.now() + 10000;
+	while (fs.existsSync(tmpdir) && Date.now() < deadline) {
+		await new Promise((resolve) => setTimeout(resolve, 100));
+	}
 	assert.ok(!fs.existsSync(tmpdir), `${tmpdir} was left behind`);
 	await stack.session();
 	assert.doesNotMatch(stack.back.output, /Unexpected state/);
