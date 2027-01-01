@@ -41,6 +41,9 @@ test("a cached page is still rendered in the language of each request", async (s
 });
 
 test("the front server keeps serving pages after it clears the cache", async (stack) => {
+	// The log of the new process has only what this test causes.
+	await stack.front.kill("SIGKILL");
+	await stack.startFront();
 	const before = await page(stack, "en");
 	// Lists the cached views, so this shows that there was one to clear.
 	await stack.front.waitForOutput(/Clearing EJS Cache:.*index\.ejs/);
