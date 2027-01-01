@@ -18,6 +18,7 @@
  * <https://www.gnu.org/licenses/>.
  */
 
+import * as assert from "assert";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
@@ -42,5 +43,8 @@ test("a session whose Octave does not start is cleaned up and replaced", async (
 	// Taking a session makes the server start another, which fails.
 	await stack.session();
 	await stack.back.waitForOutput(/Session failed to create[^]*Session successfully destroyed/);
+	const failed = /Session failed to create: (\w+)/.exec(stack.back.output)![1];
+	const tmpdir = new RegExp(`host-handler:${failed}:minor\\S* Created tmpdir: (\\S+)`).exec(stack.back.output)![1];
+	assert.ok(!fs.existsSync(tmpdir), `${tmpdir} was left behind`);
 	await stack.session();
 });
