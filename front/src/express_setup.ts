@@ -282,7 +282,7 @@ export function init(buildData: BuildData){
 			res.setHeader("Content-Type", "text/javascript");
 			res.end("define('"+req.params.id+"',function(){return function(){}});");
 		})
-		.get("*", function(req, res){
+		.get("/{*splat}", function(req, res){
 			res.sendStatus(404);
 		})
 		.use(function (err: any, req: any, res: any, next: any) {

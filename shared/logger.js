@@ -63,42 +63,47 @@ process.on("unhandledRejection", (reason, promise) => {
 	writeStackdriverLog("error", "unhandledRejection", [promise, reason]);
 });
 
+// debug-logger throws on a large object that has no prototype, such as Express 5's req.query.
+function printable(args) {
+	return args.map((arg) => arg && typeof arg === "object" && Object.getPrototypeOf(arg) === null ? { ...arg } : arg);
+}
+
 module.exports = function(id) {
 	const impl = debugLogger("oo:" + id);
 	return {
 		/** Trace: low-level operational details */
 		trace: (...args) => {
-			impl.trace(...args);
+			impl.trace(...printable(args));
 			// don't log to stackdriver
 		},
 
 		/** Debug: information related to app health */
 		debug: (...args) => {
-			impl.debug(...args);
+			impl.debug(...printable(args));
 			writeStackdriverLog("debug", id, args);
 		},
 
 		/** Log: uncategorized messages from another source */
 		log: (...args) => {
-			impl.log(...args);
+			impl.log(...printable(args));
 			// don't log to stackdriver
 		},
 
 		/** Info: changes to an application state */
 		info: (...args) => {
-			impl.info(...args);
+			impl.info(...printable(args));
 			writeStackdriverLog("info", id, args);
 		},
 
 		/** Warn: unusual state, but not an error */
 		warn: (...args) => {
-			impl.warn(...args);
+			impl.warn(...printable(args));
 			writeStackdriverLog("warning", id, args);
 		},
 
 		/** Error: unexpected state */
 		error: (...args) => {
-			impl.error(...args);
+			impl.error(...printable(args));
 			writeStackdriverLog("error", id, args);
 		},
 	};
