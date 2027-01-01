@@ -22,7 +22,7 @@
 
 const { PassThrough } = require("stream");
 
-const test = require("ava");
+const test = require("ava").default;
 
 const JSONStreamSafe = require("../shared/json-stream-safe");
 

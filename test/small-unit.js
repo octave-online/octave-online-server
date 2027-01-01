@@ -24,7 +24,7 @@
 
 const stream = require("stream");
 
-const test = require("ava");
+const { default: test } = require("ava");
 
 const shared = require("@oo/shared");
 
