@@ -71,7 +71,13 @@ function startConnectionAcceptLoop(globals, next) {
 							(___next) => {
 								log.info("Received Session:", sessCode);
 								content.tier = "_maxima";
-								sessionManager.attach(sessCode, content);
+								// As in main-pool.js, the error must not reach RedisMessenger.
+								try {
+									sessionManager.attach(sessCode, content);
+								} catch(err) {
+									log.error("Could not attach session:", sessCode, err);
+									return __next(null, true);
+								}
 								sessionManager.disablePool();
 								flavorStatusManager.stop();
 								flavorStatusManager.ignoreAll();

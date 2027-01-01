@@ -76,7 +76,12 @@ function startConnectionAcceptLoop(globals, next) {
 				(sessCode, content, __next) => {
 					if (sessCode) {
 						log.info("Received Session:", sessCode);
-						sessionManager.attach(sessCode, content);
+						// Thrown on to RedisMessenger, the error would make it call its callback again, which ends the process.
+						try {
+							sessionManager.attach(sessCode, content);
+						} catch(err) {
+							log.error("Could not attach session:", sessCode, err);
+						}
 					}
 
 					__next(null);

@@ -21,7 +21,7 @@
 import * as assert from "assert";
 import { test as nodeTest } from "node:test";
 
-import { Session } from "./support/front";
+import { Session, testUser } from "./support/front";
 import { Stack, useStack } from "./support/stack";
 
 const test = useStack();
@@ -54,6 +54,13 @@ test("exit ends the session", async (stack) => {
 	const { client } = await stack.session();
 	client.command("exit");
 	assert.strictEqual(await client.waitFor("destroy-u"), "Shell Exited");
+});
+
+// Pool servers have no sessions for the "_maxima" tier, which a user can be given in the database.
+test("a session that cannot be started does not stop the server", async (stack) => {
+	const { sessCode } = stack.front.open(testUser("maxima_user", { tier: "_maxima" }));
+	await stack.back.waitForOutput(new RegExp(`Received Session: ${sessCode}`));
+	await stack.session();
 });
 
 // TODO: Test session.implementation "selinux": the sandbox command line, cgroups, and file system limits.

@@ -73,6 +73,16 @@ test("each file operation is confirmed", async (stack) => {
 	assert.deepStrictEqual((await client.waitFor("user")).files, {});
 });
 
+test("a plot image is sent and deleted", async (stack) => {
+	const { client } = await stack.session();
+	client.send("save", { filename: "a.png", content: "image" });
+	await client.waitFor("saved");
+	client.send("read-delete-binary", { filename: "a.png" });
+	assert.deepStrictEqual(await client.waitFor("deleted-binary"), { success: true, filename: "a.png", base64data: base64("image"), mime: "image/png" });
+	client.send("list");
+	assert.deepStrictEqual((await client.waitFor("user")).files, {});
+});
+
 test("a failed file operation is reported as an error message", async (stack) => {
 	const { client } = await stack.session();
 	client.send("delete", { filename: "missing.m" });

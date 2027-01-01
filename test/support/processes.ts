@@ -81,6 +81,11 @@ export class Proc {
 		});
 	}
 
+	// For signals that do not end the process
+	public signal(signal: NodeJS.Signals): void {
+		this.child.kill(signal);
+	}
+
 	// SIGKILL also kills its children, which would otherwise be left running.
 	public kill(signal: NodeJS.Signals): Promise<void> {
 		this.expectExit = true;
