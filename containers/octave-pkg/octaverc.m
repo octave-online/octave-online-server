@@ -43,6 +43,71 @@ function clear (varargin)
   endif
 endfunction
 
+% Override citation() to add Octave Online's citation information alongside
+% GNU Octave's.  GNU Octave's citation() is an m-file that delegates to the
+% private function display_info_file(), which is not reachable from this
+% file, so the lookup of the CITATION file is repeated here.  The output is
+% GNU Octave's own citation, followed by the Octave Online citation, so that
+% authors are encouraged to cite both.
+function citation (package = "octave")
+
+  if (! ischar (package))
+    error ("citation: PACKAGE must be a string");
+  endif
+
+  if (strcmpi (package, "octave"))
+    octetcdir = __octave_config_info__ ("octetcdir");
+    filepath = fullfile (octetcdir, "CITATION");
+  else
+    installed = pkg ("list");
+    names = cellfun (@(x) x.name, installed, "UniformOutput", false);
+    pos = strcmpi (names, package);
+    if (! any (pos))
+      error ("citation: package '%s' is not installed", package);
+    endif
+    filepath = fullfile (installed{pos}.dir, "packinfo", "CITATION");
+  endif
+
+  if (! exist (filepath, "file"))
+    if (strcmpi (package, "octave"))
+      error ("citation: broken installation -- unable to locate CITATION file");
+    else
+      error ("citation: unable to locate CITATION file for package %s", package);
+    endif
+  endif
+
+  fid = fopen (filepath, "r");
+  while (ischar (line = fgets (fid)))
+    puts (line);
+  endwhile
+  fclose (fid);
+
+  % Octave Online citation, printed after GNU Octave's when citing Octave
+  if (strcmpi (package, "octave"))
+    puts (["\n" ...
+           "To cite Octave Online in publications use:\n" ...
+           "\n" ...
+           "  Shane F. Carr (2022).\n" ...
+           "  Octave Online: Cloud IDE for GNU Octave.\n" ...
+           "  URL https://octave-online.net/\n" ...
+           "\n" ...
+           "A BibTeX entry for LaTeX users is:\n" ...
+           "\n" ...
+           "  @manual{,\n" ...
+           "    title     = {{Octave Online}: Cloud IDE for GNU Octave},\n" ...
+           "    author    = {Shane F. Carr},\n" ...
+           "    year      = {2022},\n" ...
+           "    url       = {https://octave-online.net/},\n" ...
+           "  }\n" ...
+           "\n" ...
+           "Please cite both GNU Octave and Octave Online when you use\n" ...
+           "Octave Online.  See also 'citation pkgname' for citing Octave\n" ...
+           "packages.\n" ...
+          ]);
+  endif
+
+endfunction
+
 % Set environment variables
 % 2022-03-06: Java does not have enough memory to support xlsopen, so disable it by default
 setenv("PYTHON", "python3");
