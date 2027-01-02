@@ -3,7 +3,7 @@
 # Date 1798816068 28800
 #      Fri Jan 01 07:07:48 2027 -0800
 # Branch stable
-# Node ID d62e645e8bd5fafefde68074a6c94f27586ea06e
+# Node ID 2a5093fb9bc748441763b52899cafb7da7ea55b6
 # Parent  b87aa355fbe724eaa03b9dafa4800e8d6f009f5d
 Free parsed code after startup
 
@@ -47,7 +47,7 @@ called, and only Linux has the setting for huge pages.
 
 🤖 Created using Claude Opus 5.6
 
-diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/corefcn/fcn-info.cc
+diff -r b87aa355fbe7 -r 2a5093fb9bc7 libinterp/corefcn/fcn-info.cc
 --- a/libinterp/corefcn/fcn-info.cc	Tue Dec 29 12:38:57 2026 -0800
 +++ b/libinterp/corefcn/fcn-info.cc	Fri Jan 01 07:07:48 2027 -0800
 @@ -1106,6 +1106,41 @@
@@ -92,7 +92,7 @@ diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/corefcn/fcn-info.cc
  octave_value
  fcn_info::fcn_info_rep::dump () const
  {
-diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/corefcn/fcn-info.h
+diff -r b87aa355fbe7 -r 2a5093fb9bc7 libinterp/corefcn/fcn-info.h
 --- a/libinterp/corefcn/fcn-info.h	Tue Dec 29 12:38:57 2026 -0800
 +++ b/libinterp/corefcn/fcn-info.h	Fri Jan 01 07:07:48 2027 -0800
 @@ -173,6 +173,8 @@
@@ -115,7 +115,7 @@ diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/corefcn/fcn-info.h
    octave_value dump () const { return m_rep->dump (); }
  
  private:
-diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/corefcn/interpreter.cc
+diff -r b87aa355fbe7 -r 2a5093fb9bc7 libinterp/corefcn/interpreter.cc
 --- a/libinterp/corefcn/interpreter.cc	Tue Dec 29 12:38:57 2026 -0800
 +++ b/libinterp/corefcn/interpreter.cc	Fri Jan 01 07:07:48 2027 -0800
 @@ -28,13 +28,23 @@
@@ -202,7 +202,7 @@ diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/corefcn/interpreter.cc
  // Execute any code specified with --eval 'CODE'
  
  int
-diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/corefcn/interpreter.h
+diff -r b87aa355fbe7 -r 2a5093fb9bc7 libinterp/corefcn/interpreter.h
 --- a/libinterp/corefcn/interpreter.h	Tue Dec 29 12:38:57 2026 -0800
 +++ b/libinterp/corefcn/interpreter.h	Fri Jan 01 07:07:48 2027 -0800
 @@ -561,6 +561,8 @@
@@ -214,7 +214,7 @@ diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/corefcn/interpreter.h
    int execute_eval_option_code ();
  
    int execute_command_line_file ();
-diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/corefcn/symscope.cc
+diff -r b87aa355fbe7 -r 2a5093fb9bc7 libinterp/corefcn/symscope.cc
 --- a/libinterp/corefcn/symscope.cc	Tue Dec 29 12:38:57 2026 -0800
 +++ b/libinterp/corefcn/symscope.cc	Fri Jan 01 07:07:48 2027 -0800
 @@ -231,6 +231,44 @@
@@ -262,7 +262,7 @@ diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/corefcn/symscope.cc
  symbol_scope::symbol_scope_rep::cache_dir_name (const std::string& name)
  {
    m_dir_name = sys::canonicalize_file_name (name);
-diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/corefcn/symscope.h
+diff -r b87aa355fbe7 -r 2a5093fb9bc7 libinterp/corefcn/symscope.h
 --- a/libinterp/corefcn/symscope.h	Tue Dec 29 12:38:57 2026 -0800
 +++ b/libinterp/corefcn/symscope.h	Fri Jan 01 07:07:48 2027 -0800
 @@ -130,6 +130,7 @@
@@ -336,7 +336,7 @@ diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/corefcn/symscope.h
    void set_primary_parent (const symbol_scope& p)
    {
      if (m_rep)
-diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/corefcn/symtab.cc
+diff -r b87aa355fbe7 -r 2a5093fb9bc7 libinterp/corefcn/symtab.cc
 --- a/libinterp/corefcn/symtab.cc	Tue Dec 29 12:38:57 2026 -0800
 +++ b/libinterp/corefcn/symtab.cc	Fri Jan 01 07:07:48 2027 -0800
 @@ -520,6 +520,13 @@
@@ -353,7 +353,7 @@ diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/corefcn/symtab.cc
  // Insert INF_CLASS in the set of class names that are considered
  // inferior to SUP_CLASS.  Return FALSE if INF_CLASS is currently
  // marked as superior to SUP_CLASS.
-diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/corefcn/symtab.h
+diff -r b87aa355fbe7 -r 2a5093fb9bc7 libinterp/corefcn/symtab.h
 --- a/libinterp/corefcn/symtab.h	Tue Dec 29 12:38:57 2026 -0800
 +++ b/libinterp/corefcn/symtab.h	Fri Jan 01 07:07:48 2027 -0800
 @@ -153,6 +153,10 @@
@@ -367,7 +367,7 @@ diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/corefcn/symtab.h
    bool set_class_relationship (const std::string& sup_class,
                                 const std::string& inf_class);
  
-diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/parse-tree/pt-eval.cc
+diff -r b87aa355fbe7 -r 2a5093fb9bc7 libinterp/parse-tree/pt-eval.cc
 --- a/libinterp/parse-tree/pt-eval.cc	Tue Dec 29 12:38:57 2026 -0800
 +++ b/libinterp/parse-tree/pt-eval.cc	Fri Jan 01 07:07:48 2027 -0800
 @@ -3466,8 +3466,7 @@
@@ -380,7 +380,7 @@ diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/parse-tree/pt-eval.cc
  
    tree_expression *expr = afh.expression ();
    if (expr)
-diff -r b87aa355fbe7 -r d62e645e8bd5 test/json-link/README.md
+diff -r b87aa355fbe7 -r 2a5093fb9bc7 test/json-link/README.md
 --- a/test/json-link/README.md	Tue Dec 29 12:38:57 2026 -0800
 +++ b/test/json-link/README.md	Fri Jan 01 07:07:48 2027 -0800
 @@ -122,6 +122,7 @@
@@ -391,7 +391,7 @@ diff -r b87aa355fbe7 -r d62e645e8bd5 test/json-link/README.md
  
  Single-process checks are in-file `%!` tests rather than tests here:
  
-diff -r b87aa355fbe7 -r d62e645e8bd5 test/json-link/module.mk
+diff -r b87aa355fbe7 -r 2a5093fb9bc7 test/json-link/module.mk
 --- a/test/json-link/module.mk	Tue Dec 29 12:38:57 2026 -0800
 +++ b/test/json-link/module.mk	Fri Jan 01 07:07:48 2027 -0800
 @@ -6,7 +6,8 @@
@@ -404,7 +404,7 @@ diff -r b87aa355fbe7 -r d62e645e8bd5 test/json-link/module.mk
  
  TEST_FILES += $(json_link_TEST_FILES)
  
-diff -r b87aa355fbe7 -r d62e645e8bd5 test/json-link/startup.tst
+diff -r b87aa355fbe7 -r 2a5093fb9bc7 test/json-link/startup.tst
 --- /dev/null	Thu Jan 01 00:00:00 1970 +0000
 +++ b/test/json-link/startup.tst	Fri Jan 01 07:07:48 2027 -0800
 @@ -0,0 +1,169 @@
