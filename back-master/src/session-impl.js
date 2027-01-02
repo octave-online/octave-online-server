@@ -268,9 +268,13 @@ class HostProcessHandler extends ProcessHandler {
 
 	_signal(name) {
 		if (!this.octavePID) return this._log.error("Cannot signal Octave process yet");
-		child_process.exec(`kill -s ${name.slice(3)} ${this.octavePID}`, (err) => {
-			if (err) this._log.error("signalling octave:", err);
-		});
+		// Not with a "kill" process for each signal: they could run in the wrong order, and SIGCONT before SIGSTOP would leave Octave stopped.
+		try {
+			process.kill(Number(this.octavePID), name);
+		} catch(err) {
+			// Octave can have exited already
+			this._log.error("signalling octave:", err);
+		}
 	}
 }
 
