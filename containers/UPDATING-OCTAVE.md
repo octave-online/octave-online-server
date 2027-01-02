@@ -75,6 +75,14 @@ For the base:
 
 The bare clone must contain our last changeset, 452 in this example.  If it doesn't, update a new share to the old base, and `hg import` the patch files listed in *containers/octave-oo/Dockerfile* in the same order.  The hashes may then differ from the ones in the file names, so use the new ones for the merge.
 
+If the clone already had our last changeset, **check that it contains all the others.**  If two changesets were made from the same one, merging the last of them loses the other without any error.  List what the last one contains, and compare it with the Dockerfile:
+
+```bash
+$ hg log -r "ac291d92e680::be1fa79f5374" -T "{node|short} {desc|firstline}\n"    # our changesets for 11.3, from 460 to 469
+```
+
+**For 11.3, 468 is missing from that list,** because 468 and 469 were both made from 467.  So before you merge, update a new share to 467 `b87aa355fbe7`, and `hg import` the patch files of 468 and 469.  Then use the new hash of 469 for the merge and the checks below, not `be1fa79f5374`.
+
 **First changeset (460): the raw merge**, with conflict markers.  It doesn't compile, but anyone can repeat it and see that nothing else was changed.
 
 ```bash
@@ -114,7 +122,7 @@ Then check two things before you continue:
 - 4 tests expected text that Octave had changed.  Check that only the text is different before you change a test.
 - *options.h* needed new numbers for the whole list, because every option must have a unique one.
 
-**Drop fixes that Octave no longer needs.**  469 `be1fa79f5374` fixes a bug in Octave's lexer: a line like `disp ...` froze the prompt.  Undo its change to *lex.ll* and run *test/json-link/session.tst*.  If that passes, Octave has fixed the bug, and only the test has to stay.
+**Drop fixes that Octave no longer needs.**  469 `be1fa79f5374` fixes a bug in Octave's lexer: a line like `disp ...` froze the prompt ([bug #68441](https://savannah.gnu.org/bugs/?68441)).  Undo its change to *lex.ll* and run *test/json-link/session.tst*.  If that passes, Octave has fixed the bug, and only the test has to stay.
 
 To build locally, use the `configure` line from *containers/octave-stable/Dockerfile*.  *test/json-link/README.md* in the patched Octave source explains the JSON link and its tests.
 
