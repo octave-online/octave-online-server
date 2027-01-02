@@ -1,0 +1,76 @@
+# HG changeset patch
+# User Octave Online Team <webmaster@octave-online.net>
+# Date 1798852089 28800
+#      Fri Jan 01 17:08:09 2027 -0800
+# Branch stable
+# Node ID be1fa79f53749d45e3bf58b7d737e36eeb0a7819
+# Parent  b87aa355fbe724eaa03b9dafa4800e8d6f009f5d
+Don't freeze on a command that continues on the next line
+
+At the prompt, "disp ..." froze Octave, like any statement that was only an
+identifier with a space before or after the "...".
+
+The push lexer adds ASCII 1 to its input when it needs more.  Since
+a588f3d6572d (bug #67459), the lexer checked for command syntax before it
+checked for ASCII 1.  So it took ASCII 1 as part of the command's argument,
+and kept asking for more input.
+
+* lex.ll (.): Check for the ASCII 1 of the push lexer before checking for
+command syntax.
+* test/json-link/session.tst, test/json-link/README.md: Add test.
+
+🤖 Created using Claude Opus 5.6
+
+diff -r b87aa355fbe7 -r be1fa79f5374 libinterp/parse-tree/lex.ll
+--- a/libinterp/parse-tree/lex.ll	Tue Dec 29 12:38:57 2026 -0800
++++ b/libinterp/parse-tree/lex.ll	Fri Jan 01 17:08:09 2027 -0800
+@@ -1879,6 +1879,12 @@
+ . {
+     curr_lexer->lexer_debug (".");
+ 
++    // The push lexer adds ASCII 1 when it needs more input, see
++    // push_lexer::fill_flex_buffer.  It must not become a command argument.
++
++    if (curr_lexer->is_push_lexer () && yytext[0] == '\001')
++      return -1;
++
+     // Check for possible command syntax before doing any other operations
+     // that may modify the input buffer.
+ 
+diff -r b87aa355fbe7 -r be1fa79f5374 test/json-link/README.md
+--- a/test/json-link/README.md	Tue Dec 29 12:38:57 2026 -0800
++++ b/test/json-link/README.md	Fri Jan 01 17:08:09 2027 -0800
+@@ -114,7 +114,7 @@
+ 
+ | File | Covers |
+ |---|---|
+-| `session.tst` | First prompt `octave:1> ` and the prompt counter; empty `cmd`; stdout output and `display-exception`; multi-line `for` and function definitions sent at once, with no intermediate prompts; the `> ` continuation prompt; framing (concatenated messages, a message split across writes, a command longer than the 24-byte read buffer, UTF-8); `isguirunning ()` is true and `fork` is absent; `exit` sends `confirm-shutdown`, then the child exits with status 0. |
++| `session.tst` | First prompt `octave:1> ` and the prompt counter; empty `cmd`; stdout output and `display-exception`; multi-line `for` and function definitions sent at once, with no intermediate prompts; the `> ` continuation prompt, also after `disp ...`; framing (concatenated messages, a message split across writes, a command longer than the 24-byte read buffer, UTF-8); `isguirunning ()` is true and `fork` is absent; `exit` sends `confirm-shutdown`, then the child exits with status 0. |
+ | `input.tst` | `input` in string and numeric form; `keyboard` / `dbcont`; `kbhit` with a character and with an empty answer (returns newline); `pause ()` prompts `press enter to continue`; `pause (0.1)` does not prompt; `menu` and `listdlg` go through `list-dialog` and return the cancel value. |
+ | `interrupt.tst` | SIGINT during a busy loop, while idle (followed by `cmd ""` as the server sends), while waiting in `input ()`, and while waiting in `pause ()`.  Each case must return to a working prompt. |
+ | `workspace.tst` | `set-workspace` entries (`symbol`, `class_name`, `dimension`, `value`, `complex_flag`) for double, char, complex, matrix, cell and struct values; `clear` removes the entry; a char value that is not valid UTF-8 still produces a readable message. |
+diff -r b87aa355fbe7 -r be1fa79f5374 test/json-link/session.tst
+--- a/test/json-link/session.tst	Tue Dec 29 12:38:57 2026 -0800
++++ b/test/json-link/session.tst	Fri Jan 01 17:08:09 2027 -0800
+@@ -89,6 +89,21 @@
+ %!   oo_stop (h);
+ %! end_unwind_protect
+ 
++## A command can also continue on the next line if its first line has only its
++## name.
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! h = oo_start ("timeout", 20);
++%! unwind_protect
++%!   h = oo_clear_events (h);
++%!   [h, ev] = oo_cmd (h, "disp ...", "any", 10);
++%!   assert (oo_prompt_text (ev), "> ");
++%!   [h, ev] = oo_cmd (h, " (6 * 7)", "line", 10);
++%!   [h, found] = oo_wait_stdout (h, '42', 5);
++%!   assert (! isempty (found));
++%! unwind_protect_cleanup
++%!   oo_stop (h);
++%! end_unwind_protect
++
+ %!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
+ %! h = oo_start ("timeout", 20);
+ %! unwind_protect

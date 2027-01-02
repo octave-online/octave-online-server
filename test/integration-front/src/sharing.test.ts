@@ -92,6 +92,24 @@ test("two people edit the same file at the same time", async (stack) => {
 	assert.strictEqual((await late.waitFor("ot.doc", isDoc)).content, "1abc2");
 });
 
+test("people in a shared workspace see each other's cursor", async (stack) => {
+	const { owner, key } = await share(stack, "pointer");
+	const guest = await join(stack, key);
+
+	owner.client.send("save", { filename: "a.m", content: "abc" });
+	const { docId } = await owner.client.waitFor("ws.doc", (d: any) => d.filename === "a.m");
+	const isDoc = (d: any) => d.docId === docId;
+	await owner.client.waitFor("ot.doc", isDoc);
+	await guest.waitFor("ot.doc", isDoc);
+
+	// Only the fields that the web client sends are passed on.
+	for (const cursor of ["x", [1], { position: "1", selectionEnd: 2 }, { position: 1, selectionEnd: {} }]) {
+		owner.client.send("ot.cursor", { docId, cursor });
+	}
+	owner.client.send("ot.cursor", { docId, cursor: { position: 1, selectionEnd: 2, extra: "x" } });
+	assert.deepStrictEqual((await guest.waitFor("ot.cursor", isDoc)).cursor, { position: 1, selectionEnd: 2 });
+});
+
 test("after sharing is turned off, the link stops working", async (stack) => {
 	const { owner, key } = await share(stack, "unsharer");
 	const guest = await join(stack, key);

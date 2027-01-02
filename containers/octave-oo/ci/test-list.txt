@@ -18,6 +18,7 @@ libinterp/corefcn/error.cc
 libinterp/corefcn/event-manager.cc
 libinterp/corefcn/sysdep.cc
 libinterp/corefcn/utils.cc
+libinterp/parse-tree/lex.ll
 scripts/plot/util/__gnuplot_drawnow__.m
 
 # Functions that go through the patched code

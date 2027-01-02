@@ -114,6 +114,8 @@ Then check two things before you continue:
 - 4 tests expected text that Octave had changed.  Check that only the text is different before you change a test.
 - *options.h* needed new numbers for the whole list, because every option must have a unique one.
 
+**Drop fixes that Octave no longer needs.**  469 `be1fa79f5374` fixes a bug in Octave's lexer: a line like `disp ...` froze the prompt.  Undo its change to *lex.ll* and run *test/json-link/session.tst*.  If that passes, Octave has fixed the bug, and only the test has to stay.
+
 To build locally, use the `configure` line from *containers/octave-stable/Dockerfile*.  *test/json-link/README.md* in the patched Octave source explains the JSON link and its tests.
 
 ## 3. Review what is new in Octave
