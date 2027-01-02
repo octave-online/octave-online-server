@@ -126,7 +126,7 @@ A new test should fail when the behaviour it covers is broken.  Break the produc
 | In `app.js`, don't call `sessionManager.terminate` in `doExit` | Only the SIGTERM test, by timing out |
 | In `maintenance-request-manager.js`, count replies to any request ID | "late replies and replies to other requests don't count" and the rest of its file, because the server exits, and two tests in `maintenance-manager.test.ts` |
 | In `maintenance-request-manager.js`, don't raise the priority after approval | The tests that a server in maintenance refuses others: `maintenance-approved.test.ts`, "SIGUSR1 during maintenance…", and "of two servers that ask one after the other…" |
-| In `doExit` of `main-pool.js`, don't call `ignoreAll` | Only the two "after SIGUSR1, … refuses nobody" tests |
-| In `stop` of `maintenance-request-manager.js`, don't clear `_responses` | Only "after SIGUSR1, a server that was asking for maintenance does not exit by itself" |
+| In `stop` of `maintenance-request-manager.js`, don't set `_ignoreAll` | The two "after SIGUSR1, … refuses nobody" tests, and "a stopped server does not answer…" |
+| In `stop` of `maintenance-request-manager.js`, don't clear `_responses` | "after SIGUSR1, a server that was asking for maintenance does not exit by itself", and "a stopped server does not answer…" |
 | In `doExit` of `main-pool.js`, don't clear `maintenanceTimer` | Only "SIGUSR1 during maintenance lets the open session end, and then the server stays" |
 | In `_subscribe` of `redis-messenger.js`, don't catch errors | In the maintenance tests, only "malformed messages do no harm", and the check after that file's last test |

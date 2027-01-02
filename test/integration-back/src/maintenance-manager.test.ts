@@ -161,3 +161,21 @@ test("the server that has been asking for longer comes first", async () => {
 	await untilDecided();
 	assert.deepStrictEqual(cluster.approved, ["old"]);
 });
+
+test("a stopped server does not answer, and its pending request is not approved", async () => {
+	Object.assign(config.maintenance, { maxNodesInMaintenance: 1, minNodesInCluster: 1 });
+	// A pool server and a flavor server
+	for (const clusterSize of [undefined, 1]) {
+		const manager = new Manager(clusterSize);
+		const events: string[] = [];
+		manager.on("request-maintenance", (id: string) => manager.onMessage(id, false, { response: true }));
+		manager.on("reply-to-maintenance-request", () => events.push("reply"));
+		manager.on("maintenance-accepted", () => events.push("approved"));
+		manager.onMessage("before", true, { priority: 5 });
+		manager._requestMaintenance();
+		manager.stop();
+		manager.onMessage("after", true, { priority: 5 });
+		await untilDecided();
+		assert.deepStrictEqual(events, ["reply"]);
+	}
+});

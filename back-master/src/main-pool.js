@@ -147,8 +147,6 @@ function startMaintenanceLoop(globals, next) {
 function doExit() {
 	clearTimeout(maintenanceTimer);
 	maintenanceRequestManager.stop();
-	// This server must not keep others from maintenance, and no longer counts as online.
-	maintenanceRequestManager.ignoreAll();
 	ACCEPT_CONS = false;
 
 	setTimeout(() => {
