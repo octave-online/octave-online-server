@@ -26,6 +26,7 @@ const hostname = require("@oo/shared").hostname();
 const MessageTranslator = require("./src/message-translator");
 const RedisMessenger = require("@oo/shared").RedisMessenger;
 const SessionManager = require("./src/session-manager");
+const SessionCGroup = require("./src/session-cgroup");
 const config = require("@oo/shared").config;
 const fs = require("fs");
 const path = require("path");
@@ -38,6 +39,8 @@ process.stderr.write("Process ID: " + process.pid + "\n");
 log.info("Process ID:", process.pid);
 log.info("Hostname:", hostname);
 log.log(process.env);
+
+SessionCGroup.removeStale();
 
 var sessionManager, mainImpl, personality;
 if (fs.existsSync(config.rackspace.personality_filename)) {

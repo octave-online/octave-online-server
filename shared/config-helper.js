@@ -30,6 +30,8 @@ module.exports = {
 				"sessionManager.poolTier": config.sessionManager.poolTier,
 				"sessionManager.queueBoostTime": config.sessionManager.queueBoostTime,
 				"selinux.cgroup.name": config.selinux.cgroup.name,
+				"selinux.cgroup.memoryMax": config.selinux.cgroup.memoryMax,
+				"selinux.cgroup.pidsMax": config.selinux.cgroup.pidsMax,
 				"selinux.prlimit.addressSpace": config.selinux.prlimit.addressSpace,
 				"session.legalTime.user": config.session.legalTime.user,
 				"session.payloadLimit.user": config.session.payloadLimit.user,

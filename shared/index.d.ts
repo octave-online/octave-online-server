@@ -515,7 +515,9 @@ export const config: {
             cpuPeriod: number;
             cpuQuota: number;
             gid: string;
+            memoryMax: number;
             name: string;
+            pidsMax: number;
             uid: string;
         };
         prlimit: {
@@ -566,7 +568,9 @@ export const config: {
         };
         vip: {
             "ads.disabled": boolean;
+            "selinux.cgroup.memoryMax": number;
             "selinux.cgroup.name": string;
+            "selinux.cgroup.pidsMax": number;
             "selinux.prlimit.addressSpace": number;
             "session.countdownExtraTime": number;
             "session.countdownRequestTime": number;

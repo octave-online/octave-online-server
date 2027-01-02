@@ -74,5 +74,5 @@ test("a session that cannot be started does not stop the server", async (stack) 
 	await stack.session();
 });
 
-// TODO: Test session.implementation "selinux": the sandbox command line, cgroups, and file system limits.
-nodeTest.todo("SELinux mode");
+// TODO: Test the file system limits of session.implementation "selinux".  cgroups.test.ts tests the rest.
+nodeTest.todo("File system limits in SELinux mode");
