@@ -371,7 +371,7 @@ selinux: {
 		pidsMax: 100
 		# Which control group version to use
 		# Version 1 is default on Rocky Linux 8 and older
-		# Version 2 is default on Rocky Linux 9 and newer
+		# Version 2 is default on Rocky Linux 9 and newer.  It needs Linux 5.14 or newer, whose cgroup.kill ends the processes that a session leaves behind.
 		version: 2
 		# cgroups v2 only: Name of the cgroup for the main process
 		main: main

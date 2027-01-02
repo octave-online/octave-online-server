@@ -73,6 +73,8 @@ find "$2" -mindepth 1 -delete
 export function whyNoCGroups(): string {
 	const missing = ["cg2util", "cg2exec"].filter((name) => !fs.existsSync(path.join(CG2TOOLS, name)));
 	if (missing.length) return `${missing.join(" and ")} not found in ${CG2TOOLS}; set OO_TEST_CG2TOOLS`;
+	// back-selinux.js uses worker.uid as the group, too.
+	if (process.getuid!() !== 0 && process.getgid!() !== process.getuid!()) return "the user ID and the group ID are different";
 	const script = "grep -qw memory $d/cgroup.controllers && grep -qw pids $d/cgroup.controllers && grep -qw cpu $d/cgroup.controllers && test -w $d/cgroup.procs && test -e $d/cgroup.kill";
 	const unit = new CGroupUnit("");
 	const result = spawnSync("systemd-run", unit.args(["sh", "-c", `d=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup); ${script}`]), { timeout: 10000 });

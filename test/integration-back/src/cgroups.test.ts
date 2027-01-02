@@ -175,7 +175,8 @@ test("a session that exceeds its memory loses a process, and others lose nothing
 test("a session can't exceed its number of processes", async (stack) => {
 	const session = await stack.session();
 	const group = await groupOf(stack, session);
-	session.client.command("system('for i in $(seq 150); do sleep 20 & done > /dev/null 2>&1 || true');");
+	// The refusal can end the inner shell.
+	session.client.command("system('(for i in $(seq 150); do sleep 20 & done) > /dev/null 2>&1 || true');");
 	await waitUntil("a fork is refused", () => /^max [1-9]/m.test(read(group, "pids.events")));
 	assert.ok(Number(read(group, "pids.current")) <= 90);
 	await stack.session();
