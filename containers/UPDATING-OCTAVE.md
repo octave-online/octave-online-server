@@ -212,9 +212,11 @@ The cause was that Octave now keeps the tokens of all parsed code.  Three change
 - 465 `1a3fe5e7aec0`, in *pt-delimiter-list.h*: empty lists of parentheses allocate no memory.  This is the smallest change and saves the most.
 - 466 `0c20fa1cba92` and 467 `b87aa355fbe7`, in *token.h*: data that few tokens have is stored separately.
 
-468 `5360f9778915` then frees the code that was parsed during startup, except files that are still in use, for example by a function handle.  It isn't in the table, because it was only measured in a local ARM build: a session with 12 packages went from 12.5 MB to 10.4 MB.
+468 `d62e645e8bd5` then frees the code that was parsed during startup, except files that are still in use, for example by a function handle.  It isn't in the table, because it was only measured in a local ARM build: a session with 12 packages went from 12.5 MB to 10.4 MB.
 
 **Measure again after the session has been idle for 10 minutes.**  If the host has */sys/kernel/mm/transparent_hugepage/enabled* set to `always`, the kernel merges the heap into huge pages after a while, which allocates the freed parts again.  468 turns this off, but only for the heap as it is after startup, because large arrays are faster with huge pages.
+
+**468 depends on reference counts.**  It is only safe while everything that uses a parsed function, such as a handle, holds a counted reference to it.  Check this again in each update: with nested functions, a missing reference can mean that Octave reads freed memory.
 
 In the next update, check whether Octave has fixed any of this, so that the changeset can be dropped.  Octave's development branch has moved both files from *libinterp/parse-tree* to *liboctinterp/parse-tree*.
 

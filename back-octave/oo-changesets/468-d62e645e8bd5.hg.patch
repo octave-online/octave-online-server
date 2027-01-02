@@ -3,7 +3,7 @@
 # Date 1798816068 28800
 #      Fri Jan 01 07:07:48 2027 -0800
 # Branch stable
-# Node ID 5360f97789152f3b1539f43eb0077a71dd843658
+# Node ID d62e645e8bd5fafefde68074a6c94f27586ea06e
 # Parent  b87aa355fbe724eaa03b9dafa4800e8d6f009f5d
 Free parsed code after startup
 
@@ -47,7 +47,7 @@ called, and only Linux has the setting for huge pages.
 
 🤖 Created using Claude Opus 5.6
 
-diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/fcn-info.cc
+diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/corefcn/fcn-info.cc
 --- a/libinterp/corefcn/fcn-info.cc	Tue Dec 29 12:38:57 2026 -0800
 +++ b/libinterp/corefcn/fcn-info.cc	Fri Jan 01 07:07:48 2027 -0800
 @@ -1106,6 +1106,41 @@
@@ -92,7 +92,7 @@ diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/fcn-info.cc
  octave_value
  fcn_info::fcn_info_rep::dump () const
  {
-diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/fcn-info.h
+diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/corefcn/fcn-info.h
 --- a/libinterp/corefcn/fcn-info.h	Tue Dec 29 12:38:57 2026 -0800
 +++ b/libinterp/corefcn/fcn-info.h	Fri Jan 01 07:07:48 2027 -0800
 @@ -173,6 +173,8 @@
@@ -115,7 +115,7 @@ diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/fcn-info.h
    octave_value dump () const { return m_rep->dump (); }
  
  private:
-diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/interpreter.cc
+diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/corefcn/interpreter.cc
 --- a/libinterp/corefcn/interpreter.cc	Tue Dec 29 12:38:57 2026 -0800
 +++ b/libinterp/corefcn/interpreter.cc	Fri Jan 01 07:07:48 2027 -0800
 @@ -28,13 +28,23 @@
@@ -202,7 +202,7 @@ diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/interpreter.cc
  // Execute any code specified with --eval 'CODE'
  
  int
-diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/interpreter.h
+diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/corefcn/interpreter.h
 --- a/libinterp/corefcn/interpreter.h	Tue Dec 29 12:38:57 2026 -0800
 +++ b/libinterp/corefcn/interpreter.h	Fri Jan 01 07:07:48 2027 -0800
 @@ -561,6 +561,8 @@
@@ -214,7 +214,7 @@ diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/interpreter.h
    int execute_eval_option_code ();
  
    int execute_command_line_file ();
-diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/symscope.cc
+diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/corefcn/symscope.cc
 --- a/libinterp/corefcn/symscope.cc	Tue Dec 29 12:38:57 2026 -0800
 +++ b/libinterp/corefcn/symscope.cc	Fri Jan 01 07:07:48 2027 -0800
 @@ -231,6 +231,44 @@
@@ -262,7 +262,7 @@ diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/symscope.cc
  symbol_scope::symbol_scope_rep::cache_dir_name (const std::string& name)
  {
    m_dir_name = sys::canonicalize_file_name (name);
-diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/symscope.h
+diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/corefcn/symscope.h
 --- a/libinterp/corefcn/symscope.h	Tue Dec 29 12:38:57 2026 -0800
 +++ b/libinterp/corefcn/symscope.h	Fri Jan 01 07:07:48 2027 -0800
 @@ -130,6 +130,7 @@
@@ -273,18 +273,20 @@ diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/symscope.h
        new_sid->m_children = m_children;
        new_sid->m_nesting_depth = m_nesting_depth;
        new_sid->m_is_static = m_is_static;
-@@ -150,6 +151,10 @@
+@@ -150,6 +151,12 @@
        return p == m_persistent_values.end () ? octave_value () : p->second;
      }
  
-+    // TRUE if this scope or one of its subfunctions has persistent values,
-+    // is locked, or is used by a function handle.
++    // TRUE if this scope or one of its subfunctions has persistent values or
++    // is used by an anonymous function, or if a subfunction is locked or used
++    // by a function handle.  The function of this scope itself can also be
++    // locked or used by a handle, which the caller has to check.
 +    bool is_in_use () const;
 +
      symbol_record find_symbol (const std::string& name)
      {
        auto p = m_symbols.find (name);
-@@ -264,6 +269,8 @@
+@@ -264,6 +271,8 @@
  
      void set_primary_parent (const std::shared_ptr<symbol_scope_rep>& parent);
  
@@ -293,7 +295,7 @@ diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/symscope.h
      void cache_fcn_file_name (const std::string& name)
      {
        m_fcn_file_name = name;
-@@ -353,6 +360,15 @@
+@@ -353,6 +362,15 @@
  
      std::weak_ptr<symbol_scope_rep> m_primary_parent;
  
@@ -309,7 +311,7 @@ diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/symscope.h
      //! Child nested functions.
  
      std::vector<symbol_scope> m_children;
-@@ -486,6 +502,11 @@
+@@ -486,6 +504,11 @@
      return m_rep ? m_rep->persistent_varval (data_offset) : octave_value ();
    }
  
@@ -321,7 +323,7 @@ diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/symscope.h
    symbol_record find_symbol (const std::string& name)
    {
      return m_rep ? m_rep->find_symbol (name) : symbol_record ();
-@@ -627,6 +648,12 @@
+@@ -627,6 +650,12 @@
        m_rep->set_parent (p.get_rep ());
    }
  
@@ -334,7 +336,7 @@ diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/symscope.h
    void set_primary_parent (const symbol_scope& p)
    {
      if (m_rep)
-diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/symtab.cc
+diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/corefcn/symtab.cc
 --- a/libinterp/corefcn/symtab.cc	Tue Dec 29 12:38:57 2026 -0800
 +++ b/libinterp/corefcn/symtab.cc	Fri Jan 01 07:07:48 2027 -0800
 @@ -520,6 +520,13 @@
@@ -351,7 +353,7 @@ diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/symtab.cc
  // Insert INF_CLASS in the set of class names that are considered
  // inferior to SUP_CLASS.  Return FALSE if INF_CLASS is currently
  // marked as superior to SUP_CLASS.
-diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/symtab.h
+diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/corefcn/symtab.h
 --- a/libinterp/corefcn/symtab.h	Tue Dec 29 12:38:57 2026 -0800
 +++ b/libinterp/corefcn/symtab.h	Fri Jan 01 07:07:48 2027 -0800
 @@ -153,6 +153,10 @@
@@ -365,7 +367,7 @@ diff -r b87aa355fbe7 -r 5360f9778915 libinterp/corefcn/symtab.h
    bool set_class_relationship (const std::string& sup_class,
                                 const std::string& inf_class);
  
-diff -r b87aa355fbe7 -r 5360f9778915 libinterp/parse-tree/pt-eval.cc
+diff -r b87aa355fbe7 -r d62e645e8bd5 libinterp/parse-tree/pt-eval.cc
 --- a/libinterp/parse-tree/pt-eval.cc	Tue Dec 29 12:38:57 2026 -0800
 +++ b/libinterp/parse-tree/pt-eval.cc	Fri Jan 01 07:07:48 2027 -0800
 @@ -3466,8 +3466,7 @@
@@ -378,18 +380,18 @@ diff -r b87aa355fbe7 -r 5360f9778915 libinterp/parse-tree/pt-eval.cc
  
    tree_expression *expr = afh.expression ();
    if (expr)
-diff -r b87aa355fbe7 -r 5360f9778915 test/json-link/README.md
+diff -r b87aa355fbe7 -r d62e645e8bd5 test/json-link/README.md
 --- a/test/json-link/README.md	Tue Dec 29 12:38:57 2026 -0800
 +++ b/test/json-link/README.md	Fri Jan 01 07:07:48 2027 -0800
 @@ -122,6 +122,7 @@
  | `plot.tst` | `GNUTERM=svg` and plot destination 1; `show-static-plot` with `term = "svg"`, SVG content, and a `command_number` matching the prompt; multiple figures; `imagesc` with embedded PNG data; a small `--json-max-len` produces `message-too-long` and no plot. |
  | `url.tst` | `urlread` GET and POST (`url`, a flat `param` list, `action`); `urlwrite` writes binary bytes exactly; a `[false, msg]` answer raises an error, or with three outputs returns the message instead; an invalid base64 answer reports `failed decoding base64`; `webread` and `webwrite` send the expected `action`; timeout, user agent, credentials and header fields are sent in `options`. |
  | `dialogs.tst` | `questdlg`, `inputdlg` and `listdlg` with the server's fixed answers; `uigetfile`, `uigetdir` and `uiputfile` are cancelled, unless `uiputfile` has a suggested name; `edit` of an existing `.m` file sends `edit-file` with the full path; `edit` of a new `.m` file sends `prompt-new-edit-file`, creates the file, then sends `edit-file`; `edit` of a new `.txt` file creates it. |
-+| `startup.tst` | Parsed code is freed after the startup files, and read again when needed; persistent variables, locked functions, functions defined by startup code, and local functions of classdef files are kept; the kernel doesn't use huge pages for the heap. |
++| `startup.tst` | Parsed code is freed after the startup files, and read again when needed; persistent variables, locked functions, files that function handles use, functions defined by startup code, and local functions of classdef files are kept; the kernel doesn't use huge pages for the heap. |
  
  Single-process checks are in-file `%!` tests rather than tests here:
  
-diff -r b87aa355fbe7 -r 5360f9778915 test/json-link/module.mk
+diff -r b87aa355fbe7 -r d62e645e8bd5 test/json-link/module.mk
 --- a/test/json-link/module.mk	Tue Dec 29 12:38:57 2026 -0800
 +++ b/test/json-link/module.mk	Fri Jan 01 07:07:48 2027 -0800
 @@ -6,7 +6,8 @@
@@ -402,10 +404,10 @@ diff -r b87aa355fbe7 -r 5360f9778915 test/json-link/module.mk
  
  TEST_FILES += $(json_link_TEST_FILES)
  
-diff -r b87aa355fbe7 -r 5360f9778915 test/json-link/startup.tst
+diff -r b87aa355fbe7 -r d62e645e8bd5 test/json-link/startup.tst
 --- /dev/null	Thu Jan 01 00:00:00 1970 +0000
 +++ b/test/json-link/startup.tst	Fri Jan 01 07:07:48 2027 -0800
-@@ -0,0 +1,152 @@
+@@ -0,0 +1,169 @@
 +## With --json-sock, Octave frees parsed code after the site-wide startup
 +## files.  A PKG_ADD file stands in for the startup code.
 +
@@ -452,6 +454,15 @@ diff -r b87aa355fbe7 -r 5360f9778915 test/json-link/startup.tst
 +%!  write_file (dir, "su_h_private.m",
 +%!              "function [h, a] = su_h_private ()",
 +%!              "h = @su_h_priv;", "a = @() su_h_priv ();", "end");
++%!  ## Handles to nested functions also use the variables of their parent.
++%!  nested = {"su_h_inner", "@inner"; "su_h_inner_anon", "@() inner ()"};
++%!  for i = 1:rows (nested)
++%!    write_file (dir, [nested{i,1} ".m"],
++%!                ["function h = " nested{i,1} " ()"], "n = 0;",
++%!                "function r = inner ()", "n++;", "r = n * su_sub ();", "end",
++%!                ["h = " nested{i,2} ";"], "end",
++%!                "function r = su_sub ()", "r = 7;", "end");
++%!  endfor
 +%!  ## Handles that exist only for a while don't keep the file.
 +%!  write_file (dir, "su_h_gone.m",
 +%!              "function r = su_h_gone ()", "h = @su_sub;",
@@ -468,6 +479,7 @@ diff -r b87aa355fbe7 -r 5360f9778915 test/json-link/startup.tst
 +%!              "su_sublock ();", "su_h_gone ();",
 +%!              "su_hs = {su_h_sub(), su_h_anon(), su_h_eval(), su_h_nested()};",
 +%!              "[su_hp, su_ha] = su_h_private ();",
++%!              "su_hn = {su_h_inner(), su_h_inner_anon()};",
 +%!              "set (0, 'userdata', su_h_event ());");
 +%!  ## Octave can parse a file again if it has just been written, which resets
 +%!  ## its state, so make the files older.
@@ -526,6 +538,13 @@ diff -r b87aa355fbe7 -r 5360f9778915 test/json-link/startup.tst
 +%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
 +%! check_session ('printf ("%d|", cellfun (@(h) h (), su_hs)), disp ("")',
 +%!                '7\|7\|7\|7\|\n');
++
++## The same for nested functions.  functions () reads the frames of the parent.
++%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
++%! code = ['x = cellfun (@(h) h (), su_hn); y = cellfun (@(h) h (), su_hn); ' ...
++%!         'cellfun (@functions, su_hn, "UniformOutput", false); ' ...
++%!         'printf ("%d|", x, y), disp ("")'];
++%! check_session (code, '7\|7\|14\|14\|\n');
 +
 +## The same for a private function.
 +%!testif HAVE_RAPIDJSON ; isunix () && oo_have_python ()
