@@ -1,7 +1,7 @@
 Back Server Integration Tests
 =============================
 
-Runs *back-master* as a child process against a private Redis and Git server.  A fake replaces GNU Octave, and the test runner plays the front server's role over Redis.  Only `session.implementation: unsafe` is covered.
+Runs *back-master* as a child process against a private Redis and Git server.  A fake replaces GNU Octave, and the test runner plays the front server's role, and that of other back servers, over Redis.  Only `session.implementation: unsafe` is covered.
 
 Requires Node 22 or 18, `git` with `git-daemon`, and `valkey-server` and `valkey-cli`, or `redis-server` and `redis-cli`, on the `PATH`.  From the top-level directory:
 

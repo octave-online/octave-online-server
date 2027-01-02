@@ -78,6 +78,8 @@ class MaintenanceRequestFlavorManager extends EventEmitter {
 			clearInterval(this._requestInterval);
 		}
 		this._requestInterval = null;
+		// A request that is still waiting for replies must not be approved anymore.
+		this._responses = {};
 	}
 
 	_requestMaintenance() {
@@ -92,6 +94,9 @@ class MaintenanceRequestFlavorManager extends EventEmitter {
 		log.trace("Sent maintenance request:", id, this._priority);
 
 		setTimeout(() => {
+			// Was the request cancelled?
+			if (!this._responses[id]) return;
+
 			// Count the number of yeses and nos.
 			let numYes = this._responses[id].reduce((s,v) => {
 				return s + (v ? 1 : 0);
