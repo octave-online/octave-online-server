@@ -22,6 +22,8 @@ If you learn something new, or a step here turns out to be wrong, change this fi
 
 Start step 4 and the build of *octave-stable* early, because they don't depend on our changesets.
 
+**Updating to Octave 12?**  Some of our changesets probably have to be dropped or rewritten.  [Read this list](#octave-12-drop-or-rewrite-465-to-469) before step 2.
+
 ## Names for changes
 
 Our changes to Octave are Mercurial changesets, but they are stored in this Git repository as patch files.  Use these names in messages, documents, and pull requests, so that it is clear which repository you mean:
@@ -81,7 +83,24 @@ If the clone already had our last changeset, **check that it contains all the ot
 $ hg log -r "ac291d92e680::be1fa79f5374" -T "{node|short} {desc|firstline}\n"    # our changesets for 11.3, from 460 to 469
 ```
 
-**For 11.3, 468 is missing from that list,** because 468 and 469 were both made from 467.  So before you merge, update a new share to 467 `b87aa355fbe7`, and `hg import` the patch files of 468 and 469.  Then use the new hash of 469 for the merge and the checks below, not `be1fa79f5374`.
+**For 11.3, 468 is missing from that list,** because 468 and 469 were both made from 467.  So before you merge, update a new share to 467 `b87aa355fbe7`, and `hg import` the patch files of 468 and 469.  Both get new hashes, so use those from here on, not the ones in the file names.
+
+### Octave 12: drop or rewrite 465 to 469
+
+465 to 469 fix or work around problems in Octave itself, which may have its own fixes by then.  This was the state on 2 January 2027:
+
+| Changeset | In Octave's development branch? | For Octave 12 |
+|---|---|---|
+| 465 `1a3fe5e7aec0`: memory of empty lists of parentheses | Yes, as `ac99cc834572` | Drop it. |
+| 466 `0c20fa1cba92` and 467 `b87aa355fbe7`: size of tokens | Not yet.  We offered them, and a reviewer posted [a revised version](https://octave.discourse.group/t/reducing-memory-allocations-during-octave-startup/7983/7). | Drop them.  If Octave has neither version by then, use the revised one instead. |
+| 468 `d62e645e8bd5`: memory of code parsed during startup | No | Drop it at first.  In step 7, measure how much it still saves, and bring it back only if it is worth it. |
+| 469 `be1fa79f5374`: freeze on lines like `disp ...` | No, but [bug #68441](https://savannah.gnu.org/bugs/?68441) has two patches with the same fix. | Keep it for the merge.  In the second changeset, undo its change to *lex.ll* and run *test/json-link/session.tst*.  If that passes, Octave has fixed the bug, and only the test has to stay. |
+
+**To drop a changeset, undo it before the merge:** run `hg backout -r <hash>`, starting with the newest, and use the result instead of 469 for the merge and the checks below.  In a trial, this worked without conflicts.
+
+**Don't lose our changes to *interpreter.cc*,** which start the JSON link.  (468 also changes this file, and *interpreter.h*.)  Octave has moved both files from *libinterp/corefcn* to *liboctinterp/interp*, but Mercurial doesn't know that.  If `hg merge` asks about them, leave them unresolved (`u`).  Our changes are then in the old files, which are no longer compiled.  In the second changeset, copy them to the new files by hand, and delete the old ones.
+
+### The merge
 
 **First changeset (460): the raw merge**, with conflict markers.  It doesn't compile, but anyone can repeat it and see that nothing else was changed.
 
@@ -121,8 +140,6 @@ Then check two things before you continue:
 - 6 files had conflicts: *configure.ac*, *qt-interpreter-events.cc*, *syscalls.cc*, *options.h*, *usage.h* and *test/Makefile.am*.
 - 4 tests expected text that Octave had changed.  Check that only the text is different before you change a test.
 - *options.h* needed new numbers for the whole list, because every option must have a unique one.
-
-**Drop fixes that Octave no longer needs.**  469 `be1fa79f5374` fixes a bug in Octave's lexer: a line like `disp ...` froze the prompt ([bug #68441](https://savannah.gnu.org/bugs/?68441)).  Undo its change to *lex.ll* and run *test/json-link/session.tst*.  If that passes, Octave has fixed the bug, and only the test has to stay.
 
 To build locally, use the `configure` line from *containers/octave-stable/Dockerfile*.  *test/json-link/README.md* in the patched Octave source explains the JSON link and its tests.
 
@@ -228,7 +245,7 @@ The cause was that Octave now keeps the tokens of all parsed code.  Three change
 
 **468 depends on reference counts.**  It is only safe while everything that uses a parsed function, such as a handle, holds a counted reference to it.  Check this again in each update: with nested functions, a missing reference can mean that Octave reads freed memory.
 
-In the next update, check whether Octave has fixed any of this, so that the changeset can be dropped.  Octave's development branch has moved both files from *libinterp/parse-tree* to *liboctinterp/parse-tree*.
+In the next update, some of these can probably be dropped: see [the list for Octave 12](#octave-12-drop-or-rewrite-465-to-469).
 
 If you can't fix a memory problem right away, the update can still be merged, but not deployed.
 
