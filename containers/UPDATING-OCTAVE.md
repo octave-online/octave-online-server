@@ -22,6 +22,8 @@ If you learn something new, or a step here turns out to be wrong, change this fi
 
 Start step 4 and the build of *octave-stable* early, because they don't depend on our changesets.
 
+**Updating to Octave 12?**  Some of our changesets probably have to be dropped or rewritten.  [Read this list](#octave-12-drop-or-rewrite-465-to-470) before step 2.
+
 ## Names for changes
 
 Our changes to Octave are Mercurial changesets, but they are stored in this Git repository as patch files.  Use these names in messages, documents, and pull requests, so that it is clear which repository you mean:
@@ -37,7 +39,7 @@ Our changes to Octave are Mercurial changesets, but they are stored in this Git 
 - **"Changeset" means Mercurial, "commit" means Git.**  A "patch file" is an exported changeset.
 - **The numbers exist only in this repository.**  Mercurial doesn't know them, so `hg` commands need the hash.
 - **Give a changeset its number when you plan it.**  If you change it later, it keeps the number but gets a new hash, and so do all changesets after it.
-- **Each new Octave version starts at a multiple of ten, with at least one unused number before it.**  If the last changeset is 468, start at 470.  If it is 469, start at 480.
+- **Each new Octave version starts at a multiple of ten, with at least one unused number before it.**  If the last changeset is 470, start at 480.  If it is 479, start at 490.
 - **Never use Mercurial's own revision numbers**, such as `12345` in `12345:9cd703bece3f`.  They are different in every clone.
 
 ## Ask the maintainer
@@ -73,7 +75,31 @@ For the base:
 
 ## 2. Merge our changesets
 
-The bare clone must contain our last changeset, 452 in this example.  If it doesn't, update a new share to the old base, and `hg import` the patch files listed in *containers/octave-oo/Dockerfile* in the same order.  The hashes may then differ from the ones in the file names, so use the new ones for the merge.
+The bare clone must contain our last changeset, 452 in this example.  If it doesn't, update a new share to the old base, and `hg import` the patch files listed in *containers/octave-oo/Dockerfile* in the same order.  The hashes may then differ from the ones in the file names, so use the new ones from here on.
+
+If the clone already had our last changeset, **check that it contains all the others.**  If two changesets were made from the same one, merging the last of them loses the other without any error.  List what the last one contains, and compare it with the Dockerfile:
+
+```bash
+$ hg log -r "ac291d92e680::91e6123e395a" -T "{node|short} {desc|firstline}\n"    # our changesets for 11.3, from 460 to 470
+```
+
+### Octave 12: drop or rewrite 465 to 470
+
+465 to 470 fix or work around problems in Octave itself, which may have its own fixes by then.  This was the state on 2 January 2027:
+
+| Changeset | In Octave's development branch? | For Octave 12 |
+|---|---|---|
+| 465 `1a3fe5e7aec0`: memory of empty lists of parentheses | Yes, as `ac99cc834572` | Drop it. |
+| 466 `0c20fa1cba92` and 467 `b87aa355fbe7`: size of tokens | Not yet.  We offered them, and a reviewer posted [a revised version](https://octave.discourse.group/t/reducing-memory-allocations-during-octave-startup/7983/7). | Drop them.  If Octave has neither version by then, use the revised one instead. |
+| 468 `2a5093fb9bc7`: memory of code parsed during startup | No | Drop it at first.  In step 7, measure how much it still saves, and bring it back only if it is worth it. |
+| 469 `af50a11ffb11`: freeze on lines like `disp ...` | No, but [bug #68441](https://savannah.gnu.org/bugs/?68441) has two patches with the same fix. | Keep it for the merge.  In the second changeset, undo its change to *lex.ll* and run *test/json-link/session.tst*.  If that passes, Octave has fixed the bug, and only the test has to stay. |
+| 470 `91e6123e395a`: memory of optimization functions loaded at startup | No | If Octave's own *scripts/optimization/fzero.m* has no `PKG_ADD` lines any more, drop it.  Otherwise keep it. |
+
+**To drop a changeset, undo it before the merge:** update a share to 470, run `hg backout -r <hash>`, starting with the newest, and use the result instead of 470 for the merge and the checks below.  In a trial, this worked without conflicts.
+
+**Don't lose our changes to *interpreter.cc*,** which start the JSON link.  (468 also changes this file, and *interpreter.h*.)  Octave has moved both files from *libinterp/corefcn* to *liboctinterp/interp*, but Mercurial doesn't know that.  If `hg merge` asks about them, leave them unresolved (`u`).  Our changes are then in the old files, which are no longer compiled.  In the second changeset, copy them to the new files by hand, and delete the old ones.
+
+### The merge
 
 **First changeset (460): the raw merge**, with conflict markers.  It doesn't compile, but anyone can repeat it and see that nothing else was changed.
 
@@ -113,8 +139,6 @@ Then check two things before you continue:
 - 6 files had conflicts: *configure.ac*, *qt-interpreter-events.cc*, *syscalls.cc*, *options.h*, *usage.h* and *test/Makefile.am*.
 - 4 tests expected text that Octave had changed.  Check that only the text is different before you change a test.
 - *options.h* needed new numbers for the whole list, because every option must have a unique one.
-
-**Drop fixes that Octave no longer needs.**  469 `be1fa79f5374` fixes a bug in Octave's lexer: a line like `disp ...` froze the prompt.  Undo its change to *lex.ll* and run *test/json-link/session.tst*.  If that passes, Octave has fixed the bug, and only the test has to stay.
 
 To build locally, use the `configure` line from *containers/octave-stable/Dockerfile*.  *test/json-link/README.md* in the patched Octave source explains the JSON link and its tests.
 
@@ -190,7 +214,7 @@ The images are built with `--without-curl`.  Octave Online sends URL requests ov
 
 In December 2026, CI took about 80 minutes from scratch, and about 32 if only the patch files changed.
 
-You can run the tests in *test-list.txt* without Docker: set `RUN_FULL_CHECK=false` and the variables at the top of *octave-oo/ci/run-tests.sh*.  *java.tst* tests the installed image, so leave that one to CI.
+You can run the tests in *test-list.txt* without Docker: set `RUN_FULL_CHECK=false` and the variables at the top of *octave-oo/ci/run-tests.sh*.  *installed.tst* and *java.tst* test the installed image, so leave these to CI.
 
 If only *java.tst* fails, suspect the limit on address space (`selinux.prlimit.addressSpace`).  With Octave 11, the threads of Java used it up, and `MALLOC_ARENA_MAX=2` in *back-master/src/session-impl.js* fixed that.  *java.tst* must use the same value.
 
@@ -214,13 +238,15 @@ The cause was that Octave now keeps the tokens of all parsed code.  Three change
 - 465 `1a3fe5e7aec0`, in *pt-delimiter-list.h*: empty lists of parentheses allocate no memory.  This is the smallest change and saves the most.
 - 466 `0c20fa1cba92` and 467 `b87aa355fbe7`, in *token.h*: data that few tokens have is stored separately.
 
-468 `d62e645e8bd5` then frees the code that was parsed during startup, except files that are still in use, for example by a function handle.  It isn't in the table, because it was only measured in a local ARM build: a session with 12 packages went from 12.5 MB to 10.4 MB.
+468 `2a5093fb9bc7` then frees the code that was parsed during startup, except files that are still in use, for example by a function handle.  470 `91e6123e395a` avoids loading eight optimization functions at startup.
+
+These two aren't in the table, because they were only measured in a local ARM build: a session with 12 packages went from 12.5 MB to 10.4 MB with 468, and to 8.8 MB with both.
 
 **Measure again after the session has been idle for 10 minutes.**  If the host has */sys/kernel/mm/transparent_hugepage/enabled* set to `always`, the kernel merges the heap into huge pages after a while, which allocates the freed parts again.  468 turns this off, but only for the heap as it is after startup, because large arrays are faster with huge pages.
 
 **468 depends on reference counts.**  It is only safe while everything that uses a parsed function, such as a handle, holds a counted reference to it.  Check this again in each update: with nested functions, a missing reference can mean that Octave reads freed memory.
 
-In the next update, check whether Octave has fixed any of this, so that the changeset can be dropped.  Octave's development branch has moved both files from *libinterp/parse-tree* to *liboctinterp/parse-tree*.
+In the next update, some of these can probably be dropped: see [the list for Octave 12](#octave-12-drop-or-rewrite-465-to-470).
 
 If you can't fix a memory problem right away, the update can still be merged, but not deployed.
 

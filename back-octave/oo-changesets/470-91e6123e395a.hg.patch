@@ -1,0 +1,204 @@
+# HG changeset patch
+# User Octave Online Team <webmaster@octave-online.net>
+# Date 1798883494 28800
+#      Sat Jan 02 01:51:34 2027 -0800
+# Branch stable
+# Node ID 91e6123e395aeef2b872fc0a77e3191f369c4cbb
+# Parent  af50a11ffb118b0e6b51c6ff2541e1a3102eef87
+Don't load the optimization functions at startup
+
+At every start, Octave asked eight functions, such as fzero, for the names of
+their options, because optimset needs a list of them.  This loaded 12 files in
+every session: these functions, __all_opts__, optimset, fieldnames and unique.
+Store the 15 names in __all_opts__.m instead.  Packages can still add their own.
+
+This also fixes a bug: if the current folder contained a function with one of
+these names, such as fzero.m, Octave ran it at every start.
+
+Impact, measured on aarch64 with a local build and --json-sock, on top of
+2a5093fb9bc7:
+
+* Memory: the private memory (RssAnon) of a new session decreases from 10.4 MB
+to 8.8 MB with 12 packages, and from 7.7 MB to 5.7 MB without packages.
+* Performance: Octave starts about 10 ms faster.  The first call of optimset or
+fzero takes 0.1 to 0.2 ms longer.
+
+* __all_opts__.m: Store the names.  Test that the list is complete.
+* fminbnd.m, fminsearch.m, fminunc.m, fsolve.m, fzero.m, lsqnonneg.m,
+pqpnonneg.m, qp.m: Remove the PKG_ADD directives.
+* scripts/module.mk (install-pkg-add): Delete the installed PKG_ADD file if the
+new one is empty.  Otherwise, "make install" over an older installation leaves
+the old startup code there.
+
+🤖 Created using Claude Opus 5.6 and Gemini 4 Carbon
+
+diff -r af50a11ffb11 -r 91e6123e395a scripts/module.mk
+--- a/scripts/module.mk	Fri Jan 01 17:08:09 2027 -0800
++++ b/scripts/module.mk	Sat Jan 02 01:51:34 2027 -0800
+@@ -165,10 +165,12 @@
+ 
+ install-pkg-add:
+ 	for f in $(PKG_ADD_FILES); do \
++	  base=`echo $$f | $(SED) 's,^%reldir%/,,'`; \
+ 	  if [ -n "`cat $$f`" ]; then \
+-	    base=`echo $$f | $(SED) 's,^%reldir%/,,'`; \
+ 	    $(MKDIR_P) $(DESTDIR)$(fcnfiledir)/`echo $$base | $(SED) 's,/[^/]*$$,,'`; \
+ 	    $(INSTALL_DATA) $$f $(DESTDIR)$(fcnfiledir)/$$base; \
++	  else \
++	    rm -f $(DESTDIR)$(fcnfiledir)/$$base; \
+ 	  fi \
+ 	done
+ .PHONY: install-pkg-add
+diff -r af50a11ffb11 -r 91e6123e395a scripts/optimization/__all_opts__.m
+--- a/scripts/optimization/__all_opts__.m	Fri Jan 01 17:08:09 2027 -0800
++++ b/scripts/optimization/__all_opts__.m	Sat Jan 02 01:51:34 2027 -0800
+@@ -27,15 +27,20 @@
+ ## @deftypefn {} {@var{names} =} __all_opts__ (@dots{})
+ ## Internal function.
+ ##
+-## Query all options from all known optimization functions and return a
+-## list of possible values.
++## Return a list of all known options of optimization functions.  If names of
++## functions are given, add their options to the list first.
+ ## @end deftypefn
+ 
+ function names = __all_opts__ (varargin)
+ 
+-  ## This variable is filled by the auto-generated PKG_ADD script at
+-  ## Octave startup.
+-  persistent saved_names = {};
++  ## The options of Octave's own optimization functions.  Querying them at
++  ## startup would load all of these functions.  Packages can add more.
++  ## Keep this a row, sorted without regard to case.
++  persistent saved_names = { ...
++    "AllowSemidefinite", "AutoScaling", "ComplexEqn", "Display", ...
++    "FinDiffType", "FunValCheck", "GradObj", "Jacobian", ...
++    "MaxFunEvals", "MaxIter", "OutputFcn", "TolFun", "TolX", ...
++    "TypicalX", "Updating"};
+ 
+   ## do not clear this function
+   mlock ();
+@@ -77,5 +82,17 @@
+ endfunction
+ 
+ 
+-## No test needed for internal helper function.
+-%!assert (1)
++## The list must contain all options of Octave's own functions, and be in the
++## form that it has after a package adds options.
++%!test
++%! fcns = {"fminbnd", "fminsearch", "fminunc", "fsolve", "fzero", ...
++%!         "lsqnonneg", "pqpnonneg", "qp"};
++%! opts = {};
++%! for i = 1:numel (fcns)
++%!   opts = [opts; fieldnames(optimset (fcns{i}))];
++%! endfor
++%! names = __all_opts__ ();
++%! missing = setdiff (opts, names);
++%! assert (isempty (missing), "not in the list: %s", strjoin (missing.', ", "));
++%! [~, idx] = unique (lower (names));
++%! assert (names, names(idx)(:).');
+diff -r af50a11ffb11 -r 91e6123e395a scripts/optimization/fminbnd.m
+--- a/scripts/optimization/fminbnd.m	Fri Jan 01 17:08:09 2027 -0800
++++ b/scripts/optimization/fminbnd.m	Sat Jan 02 01:51:34 2027 -0800
+@@ -95,9 +95,6 @@
+ ## Richard Brent: Algorithms For Minimization Without Derivatives,
+ ## Prentice-Hall, 1973.
+ 
+-## PKG_ADD: ## Discard result to avoid polluting workspace with ans at startup.
+-## PKG_ADD: [~] = __all_opts__ ("fminbnd");
+-
+ function [x, fval, info, output] = fminbnd (fcn, a, b, options = struct ())
+ 
+   ## Get default options if requested.
+diff -r af50a11ffb11 -r 91e6123e395a scripts/optimization/fminsearch.m
+--- a/scripts/optimization/fminsearch.m	Fri Jan 01 17:08:09 2027 -0800
++++ b/scripts/optimization/fminsearch.m	Sat Jan 02 01:51:34 2027 -0800
+@@ -132,9 +132,6 @@
+ ## @seealso{fminbnd, fminunc, optimset}
+ ## @end deftypefn
+ 
+-## PKG_ADD: ## Discard result to avoid polluting workspace with ans at startup.
+-## PKG_ADD: [~] = __all_opts__ ("fminsearch");
+-
+ ## FIXME: Add support for output function with "state" set to "interrupt".
+ 
+ function [x, fval, exitflag, output] = fminsearch (varargin)
+diff -r af50a11ffb11 -r 91e6123e395a scripts/optimization/fminunc.m
+--- a/scripts/optimization/fminunc.m	Fri Jan 01 17:08:09 2027 -0800
++++ b/scripts/optimization/fminunc.m	Sat Jan 02 01:51:34 2027 -0800
+@@ -130,9 +130,6 @@
+ ## @seealso{fminbnd, fminsearch, optimset}
+ ## @end deftypefn
+ 
+-## PKG_ADD: ## Discard result to avoid polluting workspace with ans at startup.
+-## PKG_ADD: [~] = __all_opts__ ("fminunc");
+-
+ function [x, fval, info, output, grad, hess] = fminunc (fcn, x0, options = struct ())
+ 
+   ## Get default options if requested.
+diff -r af50a11ffb11 -r 91e6123e395a scripts/optimization/fsolve.m
+--- a/scripts/optimization/fsolve.m	Fri Jan 01 17:08:09 2027 -0800
++++ b/scripts/optimization/fsolve.m	Sat Jan 02 01:51:34 2027 -0800
+@@ -178,9 +178,6 @@
+ ## @seealso{fzero, optimset}
+ ## @end deftypefn
+ 
+-## PKG_ADD: ## Discard result to avoid polluting workspace with ans at startup.
+-## PKG_ADD: [~] = __all_opts__ ("fsolve");
+-
+ function [x, fval, info, output, fjac] = fsolve (fcn, x0, options = struct ())
+ 
+   ## Get default options if requested.
+diff -r af50a11ffb11 -r 91e6123e395a scripts/optimization/fzero.m
+--- a/scripts/optimization/fzero.m	Fri Jan 01 17:08:09 2027 -0800
++++ b/scripts/optimization/fzero.m	Sat Jan 02 01:51:34 2027 -0800
+@@ -140,9 +140,6 @@
+ ## the need for external functions and error handling.  The algorithm has
+ ## also been slightly modified.
+ 
+-## PKG_ADD: ## Discard result to avoid polluting workspace with ans at startup.
+-## PKG_ADD: [~] = __all_opts__ ("fzero");
+-
+ function [x, fval, info, output] = fzero (fcn, x0, options = struct ())
+ 
+   ## Get default options if requested.
+diff -r af50a11ffb11 -r 91e6123e395a scripts/optimization/lsqnonneg.m
+--- a/scripts/optimization/lsqnonneg.m	Fri Jan 01 17:08:09 2027 -0800
++++ b/scripts/optimization/lsqnonneg.m	Sat Jan 02 01:51:34 2027 -0800
+@@ -79,9 +79,6 @@
+ ## @seealso{pqpnonneg, lscov, optimset}
+ ## @end deftypefn
+ 
+-## PKG_ADD: ## Discard result to avoid polluting workspace with ans at startup.
+-## PKG_ADD: [~] = __all_opts__ ("lsqnonneg");
+-
+ ## This is implemented from Lawson and Hanson's 1973 algorithm on page 161 of
+ ## Solving Least Squares Problems.
+ 
+diff -r af50a11ffb11 -r 91e6123e395a scripts/optimization/pqpnonneg.m
+--- a/scripts/optimization/pqpnonneg.m	Fri Jan 01 17:08:09 2027 -0800
++++ b/scripts/optimization/pqpnonneg.m	Sat Jan 02 01:51:34 2027 -0800
+@@ -81,9 +81,6 @@
+ ## @seealso{lsqnonneg, qp, optimset}
+ ## @end deftypefn
+ 
+-## PKG_ADD: ## Discard result to avoid polluting workspace with ans at startup.
+-## PKG_ADD: [~] = __all_opts__ ("pqpnonneg");
+-
+ ## This is analogical to the lsqnonneg implementation, which is implemented
+ ## from Lawson and Hanson's 1973 algorithm on page 161 of Solving Least Squares
+ ## Problems.  It shares the convergence guarantees.
+diff -r af50a11ffb11 -r 91e6123e395a scripts/optimization/qp.m
+--- a/scripts/optimization/qp.m	Fri Jan 01 17:08:09 2027 -0800
++++ b/scripts/optimization/qp.m	Sat Jan 02 01:51:34 2027 -0800
+@@ -127,9 +127,6 @@
+ ## @seealso{sqp}
+ ## @end deftypefn
+ 
+-## PKG_ADD: ## Discard result to avoid polluting workspace with ans at startup.
+-## PKG_ADD: [~] = __all_opts__ ("qp");
+-
+ function [x, obj, INFO, lambda] = qp (x0, H, varargin)
+ 
+   if (nargin == 1 && ischar (x0) && strcmp (x0, "defaults"))

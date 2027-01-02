@@ -8,12 +8,14 @@
 strict test/json-link/*.tst
 
 # The installed Octave in the image
+strict ci:installed.tst
 strict ci:java.tst
 
 # Files modified by the Octave Online patches
 strict libinterp/corefcn/input.cc
 strict libinterp/corefcn/syscalls.cc
 strict scripts/help/__unimplemented__.m
+strict scripts/optimization/__all_opts__.m
 libinterp/corefcn/error.cc
 libinterp/corefcn/event-manager.cc
 libinterp/corefcn/sysdep.cc
@@ -27,6 +29,7 @@ scripts/gui/listdlg.m
 scripts/gui/questdlg.m
 scripts/miscellaneous/edit.m
 scripts/miscellaneous/menu.m
+scripts/optimization/optimset.m
 scripts/web/webread.m
 scripts/web/webwrite.m
 
