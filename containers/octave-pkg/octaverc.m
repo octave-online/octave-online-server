@@ -43,6 +43,61 @@ function clear (varargin)
   endif
 endfunction
 
+# Add Octave Online citation information alongside GNU Octave's citation.
+function citation (package = "octave")
+  if (nargin > 1)
+    print_usage ();
+  endif
+
+  if (! ischar (package))
+    error ("citation: PACKAGE must be a string");
+  endif
+
+  if (strcmpi (package, "octave"))
+    octetcdir = __octave_config_info__ ("octetcdir");
+    filepath = fullfile (octetcdir, "CITATION");
+    is_octave = true;
+  else
+    installed = pkg ("list");
+    names = cellfun (@(x) x.name, installed, "UniformOutput", false);
+    pos = strcmpi (names, package);
+    if (! any (pos))
+      error ("citation: package '%s' is not installed", package);
+    endif
+    filepath = fullfile (installed{pos}.dir, "packinfo", "CITATION");
+    is_octave = false;
+  endif
+
+  if (! exist (filepath, "file"))
+    if (is_octave)
+      error ("citation: broken installation -- unable to locate CITATION file");
+    else
+      error ("citation: unable to locate CITATION file for package %s", package);
+    endif
+  endif
+
+  fid = fopen (filepath, "r");
+  while (ischar (line = fgets (fid)))
+    puts (line);
+  endwhile
+  fclose (fid);
+
+  if (is_octave)
+    puts ("\nTo cite Octave Online in publications use:\n\n");
+    puts ("  Shane F. Carr (2022).\n");
+    puts ("  Octave Online: Cloud IDE for GNU Octave.\n");
+    puts ("  URL https://octave-online.net/\n\n");
+    puts ("A BibTeX entry for LaTeX users is:\n\n");
+    puts ("  @manual{,\n");
+    puts ("    title     = {{Octave Online}: Cloud IDE for GNU Octave},\n");
+    puts ("    author    = {Shane F. Carr},\n");
+    puts ("    year      = {2022},\n");
+    puts ("    url       = {https://octave-online.net/},\n");
+    puts ("  }\n\n");
+    puts ("Please cite both GNU Octave and Octave Online when using Octave Online.\n");
+  endif
+endfunction
+
 % Set environment variables
 % 2022-03-06: Java does not have enough memory to support xlsopen, so disable it by default
 setenv("PYTHON", "python3");

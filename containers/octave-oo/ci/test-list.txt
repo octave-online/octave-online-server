@@ -8,6 +8,7 @@
 strict test/json-link/*.tst
 
 # The installed Octave in the image
+strict ci:citation.tst
 strict ci:java.tst
 
 # Files modified by the Octave Online patches
