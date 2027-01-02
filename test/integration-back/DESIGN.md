@@ -27,9 +27,10 @@ Not covered:
 
 | To change | Look in |
 |---|---|
-| Starting and stopping the servers, `session()`, `useStack` | `src/support/stack.ts` |
+| Starting and stopping the servers, `session()`, `startBack()`, `useStack` | `src/support/stack.ts` |
 | Starting back-master, and most of its test config | `../support/back.ts` |
 | What the front server sends and receives, test users | `src/support/front.ts` |
+| The other back servers' side of maintenance requests | `src/support/peers.ts` |
 | Fake Octave commands | `../support/fake-octave.ts` |
 | The private Git server and `git.show()` | `../support/git.ts` |
 | Modules that back-master must not load | `../support/preload.ts` |
@@ -66,6 +67,14 @@ Each of these prevents a flaky or misleading test.
 - Compare whole messages where front or the browser relies on their form, as `session.test.ts` does.  Front passes most of them on unchanged.
 - A user's limits come with the user, in `testUser()`, because front looks them up.  Only a guest's come from the config.
 
+**Maintenance**
+
+- `stack.peers` plays the other back servers.  Set `worker.token` to tell real servers apart: it is in their messages, and their host name is the same.
+- `peers.replies` are sent for every request from then on.  Until a test sets them, nobody replies, so the default `minNodesInCluster` keeps a server from being approved.
+- Priorities grow while a server asks.  Compare with one far above or below the last one seen; `maintenance-manager.test.ts` tests the exact limit.
+- After SIGUSR1, a server ignores requests, but stays subscribed for 5 s.  `waitForMaintenanceSubscribers` waits for the end of that, which makes "it did not refuse" a safe check.  The tests in a `maintenance-sigusr1-*.test.ts` file share one such wait, so the later ones depend on the first.
+- Set `expectExit` before SIGUSR1: the server takes no more sessions, so there is none to check it with afterwards.
+
 **Octave**
 
 - Use only statements that the fake understands, listed in `../support/fake-octave.ts`.  Each must be used in this suite, because only then is it compared with real Octave.
@@ -92,6 +101,8 @@ Each of these prevents a flaky or misleading test.
 | `git-daemon` is run directly, not as `git daemon` | Stopping the wrapper could leave the daemon running | Go through the wrapper |
 | The Google Cloud packages are blocked | The logger sends to Google Cloud whenever they are installed | Rely on them being absent |
 | Startup waits for the health check | It succeeds once a first Octave session has started | Wait for a log line that comes earlier |
+| One real back-master and `peers`, rather than several | A test chooses each reply and when it arrives.  `maintenance-sigusr1.test.ts` checks with two real servers that they agree with each other. | Start another server where `peers` is enough |
+| `peers.ts` writes its messages itself | They are what a server of another version sends, so a change of format must fail | Send them with `RedisMessenger` |
 | `sessionManager.poolSize: 1` and short intervals | Sessions are claimed quickly, with few processes | |
 | Teardown kills back-master | A clean exit takes over 5 s.  `shutdown.test.ts` tests it. | Count on teardown to test shutdown |
 
@@ -113,3 +124,9 @@ A new test should fail when the behaviour it covers is broken.  Break the produc
 | In `octave-session.js`, don't call `interrupt()` for an `interrupt` message | Only "a signal interrupts a running command" |
 | In `session-manager.js`, ignore `maxSessions` | Only "a session waits in the queue while the server is full" |
 | In `app.js`, don't call `sessionManager.terminate` in `doExit` | Only the SIGTERM test, by timing out |
+| In `maintenance-request-manager.js`, count replies to any request ID | "late replies and replies to other requests don't count" and the rest of its file, because the server exits, and two tests in `maintenance-manager.test.ts` |
+| In `maintenance-request-manager.js`, don't raise the priority after approval | The tests that a server in maintenance refuses others: `maintenance-approved.test.ts`, "SIGUSR1 during maintenance…", and "of two servers that ask one after the other…" |
+| In `stop` of `maintenance-request-manager.js`, don't set `_ignoreAll` | The two "after SIGUSR1, … refuses nobody" tests, and "a stopped server does not answer…" |
+| In `stop` of `maintenance-request-manager.js`, don't clear `_responses` | "after SIGUSR1, a server that was asking for maintenance does not exit by itself", and "a stopped server does not answer…" |
+| In `doExit` of `main-pool.js`, don't clear `maintenanceTimer` | Only "SIGUSR1 during maintenance lets the open session end, and then the server stays" |
+| In `_subscribe` of `redis-messenger.js`, don't catch errors | In the maintenance tests, only "malformed messages do no harm", and the check after that file's last test |

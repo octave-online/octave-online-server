@@ -82,7 +82,6 @@ function startConnectionAcceptLoop(globals, next) {
 								}
 								sessionManager.disablePool();
 								flavorStatusManager.stop();
-								flavorStatusManager.ignoreAll();
 								clearTimeout(statusTimer);
 								sessionManager.once("destroy-done", (_sessCode) => {
 									___next(null, _sessCode);

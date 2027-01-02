@@ -45,10 +45,6 @@ class MaintenanceRequestFlavorManager extends EventEmitter {
 		}
 	}
 
-	ignoreAll() {
-		this._ignoreAll = true;
-	}
-
 	beginRequesting(intervalTime) {
 		log.info("Beginning maintenance requests");
 		this.reset();
@@ -73,11 +69,15 @@ class MaintenanceRequestFlavorManager extends EventEmitter {
 		}
 	}
 
+	// Stops requesting and answering.  This server then neither refuses the requests of others nor counts as online.
 	stop() {
 		if (this._requestInterval) {
 			clearInterval(this._requestInterval);
 		}
 		this._requestInterval = null;
+		// A request that is still waiting for replies must not be approved anymore.
+		this._responses = {};
+		this._ignoreAll = true;
 	}
 
 	_requestMaintenance() {
@@ -92,6 +92,9 @@ class MaintenanceRequestFlavorManager extends EventEmitter {
 		log.trace("Sent maintenance request:", id, this._priority);
 
 		setTimeout(() => {
+			// Was the request cancelled?
+			if (!this._responses[id]) return;
+
 			// Count the number of yeses and nos.
 			let numYes = this._responses[id].reduce((s,v) => {
 				return s + (v ? 1 : 0);
