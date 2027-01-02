@@ -94,7 +94,7 @@ test("long output is stopped if it is not continued", async (stack) => {
 	assert.ok(!client.output("stdout").includes("finished"));
 });
 
-// The prompt is already on its way when the output is paused.
+// The prompt can come before or after Octave stops.  signals.test.ts tests the first case by itself.
 test("long output from a finished command does not hold up the next one", async (stack) => {
 	const { client } = await stack.session(testUser("late_user", { payloadLimit: 1000 }));
 	// Still running when the pause would have ended
@@ -102,8 +102,8 @@ test("long output from a finished command does not hold up the next one", async 
 	await client.waitFor("saved");
 	client.command("disp(repmat(\"x\", 1, 2000))");
 	await client.waitFor("payload-paused");
-	await client.waitForPrompt(2);
 	client.send("oo.acknowledge_payload");
+	await client.waitForPrompt(2);
 	client.command("after");
 	await client.waitForOutput("stdout", "finished\n");
 	assert.strictEqual(client.output("stderr"), "");
