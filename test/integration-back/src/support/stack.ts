@@ -32,6 +32,8 @@ import { GitServer } from "../../../support/git";
 import { Proc } from "../../../support/processes";
 import { Redis } from "../../../support/redis";
 import { Bucket, Front, Session, User } from "./front";
+import { Peers } from "./peers";
+import { waitUntil, writeConfig } from "./redis-client";
 
 // A private Redis, Git server and back server, with a fake Octave and a test client as the front server
 export class Stack {
@@ -41,6 +43,9 @@ export class Stack {
 	public front!: Front;
 	// Only with useCGroupStack
 	public unit!: CGroupUnit;
+	public peers!: Peers;
+	private others: Proc[] = [];
+	private config!: Config;
 	private dir = fs.mkdtempSync(path.join(os.tmpdir(), "oo-integration-back-"));
 	private removeDir = () => fs.rmSync(this.dir, { recursive: true, force: true });
 
@@ -62,27 +67,48 @@ export class Stack {
 	}
 
 	private async init(config: Config): Promise<void> {
-		const onExit = (proc: Proc) => {
-			if (this.front) this.front.fail(new Error(`${proc.name} exited unexpectedly (${proc.exitStatus})`));
-		};
-		this.redis = await Redis.start(this.dir, onExit);
+		this.redis = await Redis.start(this.dir, this.onExit);
 		this.git = new GitServer(this.dir);
-		await this.git.start(onExit);
+		await this.git.start(this.onExit);
 
 		const server = await BackServer.create(this.dir, this.git);
-		const configPath = path.join(this.dir, "config.json");
-		// JSON is valid HJSON
-		fs.writeFileSync(configPath, JSON.stringify(merge(merge(server.config(), {
+		this.config = merge({
 			redis: { hostname: "localhost", port: this.redis.port },
 			mongo: { hostname: "" },
 			// Longer than any wait, so that the time limit can't stand in for an interrupt
 			session: { legalTime: { guest: 60000 } }
-		}), config)));
+		}, config);
+		const configPath = writeConfig(this.dir, "config", merge(server.config(), this.config));
 		process.env.OO_CONFIG_PATH = configPath;
 		this.front = await Front.connect();
+		this.peers = await Peers.join();
 
-		this.back = this.unit ? server.startInUnit(this.unit, configPath, onExit) : server.start(configPath, onExit);
+		this.back = this.unit ? server.startInUnit(this.unit, configPath, this.onExit) : server.start(configPath, this.onExit);
 		await server.waitUntilHealthy(this.back);
+	}
+
+	private onExit = (proc: Proc) => {
+		const err = new Error(`${proc.name} exited unexpectedly (${proc.exitStatus})`);
+		if (this.front) this.front.fail(err);
+		if (this.peers) this.peers.received.fail(err);
+	};
+
+	// Starts another back server with the same Redis and Git server.  Either one can take a session opened later.
+	// The config replaces settings in the one that the stack was started with.
+	public async startBack(config: Config): Promise<Proc> {
+		const dir = fs.mkdtempSync(path.join(this.dir, "back-"));
+		const server = await BackServer.create(dir, this.git);
+		const configPath = writeConfig(dir, "config", merge(server.config(), merge(this.config, config)));
+		const proc = server.start(configPath, this.onExit);
+		this.others.push(proc);
+		await server.waitUntilHealthy(proc);
+		return proc;
+	}
+
+	// Resolves when this many clients, one of which is "peers", listen for maintenance requests.
+	public waitForMaintenanceSubscribers(count: number): Promise<void> {
+		const subscribers = () => this.redis.cli("PUBSUB", "NUMSUB", "oo:reboot-request").split("\n")[1];
+		return waitUntil(() => subscribers() === String(count), `${count} subscribers to maintenance requests`);
 	}
 
 	// Opens a session and waits until it is ready for commands.  Pass null for a guest.
@@ -96,7 +122,7 @@ export class Stack {
 	}
 
 	public dumpLogs(): void {
-		[this.redis && this.redis.proc, ...(this.git ? this.git.procs : []), this.back].forEach((proc) => proc && proc.dumpLog());
+		[this.redis && this.redis.proc, ...(this.git ? this.git.procs : []), this.back, ...this.others].forEach((proc) => proc && proc.dumpLog());
 	}
 
 	public async stop(): Promise<void> {
@@ -104,7 +130,9 @@ export class Stack {
 		// A clean exit takes over 5 s.
 		if (this.back) await this.back.kill("SIGKILL");
 		if (this.unit) this.unit.stop();
+		await Promise.all(this.others.map((proc) => proc.kill("SIGKILL")));
 		if (this.front) this.front.stop();
+		if (this.peers) this.peers.leave();
 		if (this.git) await this.git.stop();
 		if (this.redis) await this.redis.proc.stop();
 		this.removeDir();

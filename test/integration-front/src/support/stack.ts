@@ -139,6 +139,8 @@ export class Stack {
 		}
 		this.front = new Proc("front", process.execPath, [app], {
 			...process.env,
+			// As in containers/oo-front/Dockerfile.  It turns on the cache for views, for example.
+			NODE_ENV: "production",
 			OO_CONFIG_PATH: this.configPath,
 			DEBUG: "oo:*",
 			DEBUG_COLORS: "no",
